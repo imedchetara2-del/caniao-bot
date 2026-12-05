@@ -7,14 +7,16 @@
 <title>CANIAO BOT</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;background:#101522;color:white;font-family:Arial,sans-serif}
+body{margin:0;padding:18px;background:#101522;color:white;font-family:Arial,sans-serif}
 h1{color:#55d6a5;text-align:center}
 .card{background:#1d2738;padding:16px;border-radius:14px;margin:15px 0}
-button,.filebtn{display:block;width:100%;padding:14px;margin-top:10px;border:0;border-radius:10px;background:#55d6a5;color:#101522;font-weight:bold;font-size:16px}
+button{display:block;width:100%;padding:14px;margin-top:10px;border:0;border-radius:10px;background:#55d6a5;color:#101522;font-weight:bold;font-size:16px}
+button:disabled{opacity:.5}
 input,select{width:100%;padding:12px;margin:7px 0;border-radius:8px;border:0}
 video{width:100%;margin-top:12px;border-radius:10px}
 .small{color:#b8c2d1;font-size:13px}
-.parcel{background:#29364b;padding:12px;border-radius:9px;margin:8px 0}
+.parcel{background:#29364b;padding:12px;border-radius:9px;margin:8px 0;overflow-wrap:anywhere}
+#ocrText{white-space:pre-wrap;overflow-wrap:anywhere;background:#111a29;padding:12px;border-radius:8px;min-height:60px}
 .warning{color:#ffbd59}
 </style>
 </head>
@@ -25,10 +27,18 @@ video{width:100%;margin-top:12px;border-radius:10px}
 
 <div class="card">
 <h2>🎥 Importer la vidéo LDS EPOD</h2>
-<p class="small">Enregistre ton écran pendant que tu fais défiler ta tournée dans LDS EPOD, puis sélectionne la vidéo ici.</p>
+<p class="small">Enregistre ton écran pendant que tu fais défiler les colis dans LDS EPOD, puis sélectionne la vidéo.</p>
 <input id="videoFile" type="file" accept="video/*">
-<video id="preview" controls hidden></video>
+<video id="preview" controls playsinline hidden></video>
 <p id="videoStatus" class="small">Aucune vidéo sélectionnée.</p>
+<button id="analyzeBtn" disabled onclick="analyzeVideo()">🔎 Analyser la vidéo</button>
+<p id="progress" class="small"></p>
+</div>
+
+<div class="card">
+<h2>📝 Texte détecté dans la vidéo</h2>
+<p class="small">Les textes lus par l'OCR apparaîtront ici. Il faudra ensuite identifier les numéros et les adresses.</p>
+<div id="ocrText">En attente d'une analyse.</div>
 </div>
 
 <div class="card">
@@ -50,8 +60,14 @@ video{width:100%;margin-top:12px;border-radius:10px}
 <p class="small">CANIAO BOT conseille, toi tu décides.</p>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 let parcels = JSON.parse(localStorage.getItem("caniaoParcels") || "[]");
+let selectedVideo = null;
+
+const videoInput = document.getElementById("videoFile");
+const preview = document.getElementById("preview");
+const analyzeBtn = document.getElementById("analyzeBtn");
 
 function save(){
  localStorage.setItem("caniaoParcels",JSON.stringify(parcels));
@@ -72,7 +88,7 @@ function addParcel(){
 function render(){
  const area=document.getElementById("parcels");
  area.innerHTML="";
- parcels.forEach((p,i)=>{
+ parcels.forEach(p=>{
   const div=document.createElement("div");
   div.className="parcel";
   const label=p.status==="incomplete"?"⚠️ Adresse incomplète":p.status==="gps"?"📍 GPS suspect":"À vérifier";
@@ -82,15 +98,92 @@ function render(){
 }
 render();
 
-document.getElementById("videoFile").addEventListener("change",function(){
+videoInput.addEventListener("change",function(){
  const file=this.files[0];
  if(!file)return;
- const preview=document.getElementById("preview");
+ selectedVideo=file;
  preview.src=URL.createObjectURL(file);
  preview.hidden=false;
- document.getElementById("videoStatus").textContent=
- "Vidéo sélectionnée : "+file.name+". Elle peut être visionnée ici.";
+ analyzeBtn.disabled=false;
+ document.getElementById("videoStatus").textContent="Vidéo sélectionnée : "+file.name;
+ document.getElementById("ocrText").textContent="Prête à être analysée.";
 });
+
+function waitForSeek(video){
+ return new Promise(resolve=>{
+  video.addEventListener("seeked",resolve,{once:true});
+ });
+}
+
+async function analyzeVideo(){
+ if(!selectedVideo)return;
+
+ if(!window.Tesseract){
+  alert("Le moteur OCR n'a pas chargé. Vérifie ta connexion Internet et recharge la page.");
+  return;
+ }
+
+ analyzeBtn.disabled=true;
+ const output=document.getElementById("ocrText");
+ const progress=document.getElementById("progress");
+ output.textContent="";
+ progress.textContent="Préparation de la lecture...";
+
+ let worker=null;
+ let results=[];
+ let canvas=document.createElement("canvas");
+ let ctx=canvas.getContext("2d");
+
+ try{
+  await new Promise(resolve=>{
+   if(preview.readyState>=1 && preview.duration)resolve();
+   else preview.addEventListener("loadedmetadata",resolve,{once:true});
+  });
+
+  if(!Number.isFinite(preview.duration) || preview.duration<=0){
+   throw new Error("Durée de vidéo impossible à lire.");
+  }
+
+  canvas.width=preview.videoWidth;
+  canvas.height=preview.videoHeight;
+
+  worker=await Tesseract.createWorker("fra");
+
+  const duration=preview.duration;
+  const interval=2;
+  const total=Math.ceil(duration/interval);
+
+  for(let i=0;i<total;i++){
+   const time=Math.min(i*interval,Math.max(0,duration-0.1));
+   preview.currentTime=time;
+   await waitForSeek(preview);
+
+   ctx.drawImage(preview,0,0,canvas.width,canvas.height);
+
+   const result=await worker.recognize(canvas);
+   const text=result.data.text.trim();
+
+   if(text){
+    results.push("Image à "+Math.floor(time)+" secondes :\n"+text);
+   }
+
+   progress.textContent="Analyse : "+Math.min(i+1,total)+" / "+total+" images";
+   output.textContent=results.join("\n\n--------------------\n\n");
+  }
+
+  if(!results.length){
+   output.textContent="Aucun texte détecté. Essaie une vidéo plus nette.";
+  }
+
+  progress.textContent="Analyse terminée. Vérifie les textes détectés.";
+ }catch(error){
+  progress.textContent="Erreur pendant l'analyse.";
+  output.textContent="Impossible de terminer la lecture : "+error.message;
+ }finally{
+  if(worker)await worker.terminate();
+  analyzeBtn.disabled=false;
+ }
+}
 </script>
 
 </body>

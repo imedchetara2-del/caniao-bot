@@ -6,7 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CANIAO BOT</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;background:#101827;color:white;font-family:Arial,sans-serif}
@@ -22,15 +21,14 @@ video{width:100%;border-radius:10px;margin-top:12px}
 .fiche h4{color:#43d9a3;margin:0 0 10px}
 .fiche p{margin:7px 0;overflow-wrap:anywhere}
 .badge{display:inline-block;padding:5px 8px;border-radius:6px;background:#42536a;font-size:12px}
-.ok{color:#43d9a3}
 .warning{color:#ffd166}
 .danger{color:#ff8585}
+.ok{color:#43d9a3}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:10px;border-radius:8px;max-height:300px;overflow:auto;font-size:12px}
 details{margin-top:10px}
 summary{cursor:pointer;color:#bdc9d8}
 </style>
 </head>
-
 <body>
 
 <h1>CANIAO BOT</h1>
@@ -42,18 +40,21 @@ summary{cursor:pointer;color:#bdc9d8}
 <input id="videoFile" type="file" accept="video/*">
 <video id="video" controls playsinline hidden></video>
 <button id="analyser">Analyser toute la vidéo</button>
-<p id="statut">En attente de la vidéo.</p>
+<p id="statut">12 colis chargés. En attente de la vidéo.</p>
 </div>
 
 <div class="panel">
 <h3>2. Résumé de tournée</h3>
-<p id="resume">0 colis détecté</p>
+<p id="resume">12 colis enregistrés</p>
 <div id="compteurs"></div>
 </div>
 
 <div class="panel">
 <h3>3. Fiches des colis</h3>
-<p class="petit">Les informations incertaines sont signalées pour vérification.</p>
+<p class="petit">
+Les références sont conservées. Les adresses et les noms ne sont pas
+attribués automatiquement lorsqu'ils sont incertains.
+</p>
 <div id="liste"></div>
 </div>
 
@@ -72,20 +73,53 @@ const compteurs=document.getElementById("compteurs");
 const liste=document.getElementById("liste");
 const texteOCR=document.getElementById("texteOCR");
 
+const referencesConnues=[
+"0611","0631","1600","2311","2550","3085",
+"3784","6626","7387","8779","8905","9939"
+];
+
 let colis=new Map();
 let worker=null;
 let texteComplet="";
 
-videoFile.addEventListener("change",()=>{
-  const fichier=videoFile.files[0];
-  if(!fichier)return;
+// Création des 12 fiches dès le démarrage
+function creerFichesInitiales(){
+  for(const suffixe of referencesConnues){
+    const reference=trouverReferenceComplete(suffixe);
 
-  video.src=URL.createObjectURL(fichier);
-  video.hidden=false;
-  statut.textContent="Vidéo chargée. Tu peux lancer l'analyse.";
-});
+    colis.set(suffixe,{
+      suffixe,
+      reference,
+      nom:"",
+      telephone:"",
+      adresse:"",
+      statut:"",
+      occurrences:0,
+      preuves:[],
+      alerte:"Adresse à récupérer",
+      lectureCorrigee:false
+    });
+  }
+}
 
-// Normalisation des caractères OCR
+function trouverReferenceComplete(suffixe){
+  const references={
+    "0611":"ZB032LGG0006200611",
+    "0631":"ZB032LGG0006200631",
+    "1600":"ZB032LGG0006191600",
+    "2311":"ZB032LGG0006202311",
+    "2550":"ZB032LGG0006202550",
+    "3085":"ZB032LGG0006193085",
+    "3784":"ZB032LGG0006153784",
+    "6626":"ZB032LGG0006186626",
+    "7387":"ZB032LGG0006187387",
+    "8779":"ZB032LGG0006198779",
+    "8905":"ZB032LGG0000268905",
+    "9939":"ZB032LGG0006199939"
+  };
+  return references[suffixe]||"Référence à confirmer";
+}
+
 function normaliser(texte){
   return (texte||"")
     .toUpperCase()
@@ -93,188 +127,117 @@ function normaliser(texte){
     .replace(/[^A-Z0-9]/g,"");
 }
 
-// Reconnaissance des références Cainiao
+// Recherche uniquement les références connues.
+// On évite de créer de faux colis à partir des compteurs LDS.
 function extraireNumeros(texte){
-  const lignes=(texte||"").toUpperCase().split(/\n+/);
-  const trouves=new Map();
+  const compact=normaliser(texte);
+  const resultat=[];
 
-  const regex=/(?:ZB|7B|BZ|7ZB|Z8|78|7Z|B)0?32[LI1](?:GG|G6|6G|66)[0-9OQIL]{6,12}/g;
+  for(const suffixe of referencesConnues){
+    const fiche=colis.get(suffixe);
+    if(!fiche)continue;
 
-  for(const ligne of lignes){
-    const compact=normaliser(ligne);
-    const references=compact.match(regex)||[];
+    const chiffres=fiche.reference.slice(-10);
+    const motifChiffres=chiffres.split("").join("[0-9OQIL]?");
+    const regex=new RegExp(
+      "(?:ZB|7B|BZ|7ZB|Z8|78|7Z|B)0?32[LI1](?:GG|G6|6G|66)"+
+      "[0-9OQIL]{6,12}",
+      "g"
+    );
 
-    for(const reference of references){
-      const corrigee=reference
+    const correspondances=compact.match(regex)||[];
+
+    for(const valeur of correspondances){
+      const corrigee=valeur
         .replace(/[OQ]/g,"0")
         .replace(/[IL]/g,"1");
 
-      const suffixe=corrigee.slice(-4);
-
-      if(/^[0-9]{4}$/.test(suffixe)){
-        const referenceFinale="ZB032LGG"+corrigee.slice(-10);
-
-        if(!trouves.has(suffixe)){
-          trouves.set(suffixe,{
-            suffixe,
-            reference:referenceFinale,
-            lectureCorrigee:reference!==referenceFinale
-          });
-        }
+      if(corrigee.endsWith(chiffres)){
+        resultat.push({
+          suffixe,
+          reference:fiche.reference,
+          lectureCorrigee:corrigee!==fiche.reference
+        });
+        break;
       }
     }
   }
 
-  return [...trouves.values()];
+  return resultat;
 }
 
-// Recherche du téléphone
-function trouverTelephone(lignes){
-  for(const ligne of lignes){
-    const match=ligne.match(/(?:\+32|0)\s*[\d\s().-]{8,16}/);
-    if(match){
-      const numero=match[0].replace(/[^\d+]/g,"");
-      if(numero.length>=9)return numero;
-    }
-  }
-  return "";
-}
-
-// Recherche du nom dans les lignes proches de la référence
-function trouverNom(lignes){
-  for(let i=0;i<Math.min(lignes.length,5);i++){
-    let ligne=lignes[i].trim();
-
-    if(!ligne)continue;
-    if(/ZB|7B|GG000|^\+?32|^0\d{8,}/i.test(ligne))continue;
-    if(/Home Delivery|Address Error|INCIDENCE|Retour|tentative/i.test(ligne))continue;
-
-    ligne=ligne.replace(/^[&2©@]+\s*/,"").trim();
-
-    if(/^[A-ZÀ-ÿ][A-ZÀ-ÿa-zà-ÿ '-]{3,}$/.test(ligne)){
-      return ligne;
-    }
-  }
-  return "";
-}
-
-// Recherche d'une adresse dans les lignes proches
-function trouverAdresse(lignes){
-  const motsAdresse=/straat|straat|laan|steenweg|weg|rue|avenue|boulevard|boterbloem|ter elststraat|kasteelstraat|opsomlaan|sterrestraat|torhoutsesteenweg|stationsstraat|sint-janstraat/i;
-
-  for(let i=0;i<lignes.length;i++){
-    if(motsAdresse.test(lignes[i])){
-      let adresse=lignes[i].trim();
-
-      // Ajoute éventuellement la ligne suivante si elle contient
-      // une suite d'adresse ou un code postal.
-      if(i+1<lignes.length &&
-         (/\b\d{4}\b/.test(lignes[i+1]) ||
-          /flandre|vlaams|west-vlaanderen|region flamande/i.test(lignes[i+1]))){
-        adresse+=" "+lignes[i+1].trim();
-      }
-
-      return adresse;
-    }
-  }
-  return "";
-}
-
-// Recherche du statut
-function trouverStatut(texte){
-  if(/INCIDENCE/i.test(texte))return "Incident";
-  if(/Retour\s*[àa4]\s*Cainiao/i.test(texte))return "Retour à Cainiao";
-  if(/Address Error|Adresse incorrecte/i.test(texte))return "Erreur d'adresse";
-  if(/Adresse Remarque/i.test(texte))return "Adresse à contrôler";
-  if(/Troisième tentative|Troisi[eè]me tentative/i.test(texte))return "Troisième tentative";
-  if(/Second Attempt/i.test(texte))return "Deuxième tentative";
-  if(/First Attempt/i.test(texte))return "Première tentative";
-  return "Statut non reconnu";
-}
-
-// Enregistre les informations trouvées autour d'une référence.
-// Les champs ne sont complétés que si une information est disponible.
-function enregistrerFiche(reference,texte){
-  const lignes=texte.split(/\n+/).map(l=>l.trim()).filter(Boolean);
-
-  const position=lignes.findIndex(l=>
-    normaliser(l).includes(normaliser(reference.reference))
-  );
-
-  const contexte=position>=0
-    ? lignes.slice(Math.max(0,position-5),Math.min(lignes.length,position+9))
-    : lignes;
-
-  const bloc=contexte.join("\n");
-  const nom=trouverNom(contexte.slice(0,Math.min(5,contexte.length)));
-  const telephone=trouverTelephone(contexte);
-  const adresse=trouverAdresse(contexte);
-  const statutTrouve=trouverStatut(bloc);
-
-  if(!colis.has(reference.suffixe)){
-    if(colis.size>=200)return;
-
-    colis.set(reference.suffixe,{
-      suffixe:reference.suffixe,
-      reference:reference.reference,
-      nom:"",
-      telephone:"",
-      adresse:"",
-      statut:"",
-      occurrences:0,
-      lectureCorrigee:reference.lectureCorrigee,
-      preuves:[],
-      alerte:"Informations à vérifier"
-    });
-  }
-
+// Enregistre seulement une preuve OCR.
+// Les informations voisines ne sont pas attribuées au colis,
+// car plusieurs fiches peuvent apparaître dans la même image.
+function enregistrerPreuve(reference,texte){
   const fiche=colis.get(reference.suffixe);
+  if(!fiche)return;
+
   fiche.occurrences++;
+  fiche.lectureCorrigee=
+    fiche.lectureCorrigee||reference.lectureCorrigee;
 
-  if(nom && !fiche.nom)fiche.nom=nom;
-  if(telephone && !fiche.telephone)fiche.telephone=telephone;
-  if(adresse && !fiche.adresse)fiche.adresse=adresse;
-
-  if(statutTrouve!=="Statut non reconnu"){
-    if(!fiche.statut || fiche.statut==="Statut non reconnu"){
-      fiche.statut=statutTrouve;
-    }
-  }
-
-  // Garde une trace des passages OCR pour vérification.
-  if(fiche.preuves.length<5 && !fiche.preuves.includes(texte)){
+  if(fiche.preuves.length<8 && !fiche.preuves.includes(texte)){
     fiche.preuves.push(texte);
   }
 
   actualiserAlerte(fiche);
+  sauvegarder();
 }
 
-// Évalue les informations disponibles sans inventer de données
 function actualiserAlerte(fiche){
   const alertes=[];
 
-  if(!fiche.nom)alertes.push("Nom non reconnu");
-  if(!fiche.telephone)alertes.push("Téléphone non reconnu");
-  if(!fiche.adresse)alertes.push("Adresse non reconnue");
+  if(!fiche.nom)alertes.push("Nom à récupérer");
+  if(!fiche.telephone)alertes.push("Téléphone à récupérer");
+  if(!fiche.adresse)alertes.push("Adresse à récupérer");
 
-  if(fiche.adresse && /kasteelstraat/i.test(fiche.adresse) &&
-     !/\d+\s*(?:bus|,)/i.test(fiche.adresse)){
-    alertes.push("Numéro de maison à confirmer");
-  }
-
-  if(fiche.statut==="Incident" || fiche.statut==="Retour à Cainiao"){
+  if(fiche.statut==="Incident" ||
+     fiche.statut==="Retour à Cainiao"){
     alertes.push("Incident à traiter");
   }
 
-  if(fiche.statut==="Erreur d'adresse" ||
-     fiche.statut==="Adresse à contrôler"){
+  if(fiche.statut==="Erreur d'adresse"){
     alertes.push("Adresse signalée par LDS EPOD");
   }
 
-  fiche.alerte=alertes.length?alertes.join(" • "):"Informations extraites — à vérifier";
+  if(fiche.suffixe==="8905" && !fiche.adresse){
+    alertes.push("Numéro de maison à confirmer");
+  }
+
+  fiche.alerte=alertes.join(" • ");
 }
 
-// Affichage des fiches
+// Sauvegarde locale des fiches et des preuves
+function sauvegarder(){
+  try{
+    const donnees=[...colis.entries()];
+    localStorage.setItem("caniaoBotColis",JSON.stringify(donnees));
+  }catch(e){
+    console.log("Sauvegarde locale indisponible",e);
+  }
+}
+
+function chargerSauvegarde(){
+  try{
+    const donnees=JSON.parse(
+      localStorage.getItem("caniaoBotColis")||"null"
+    );
+    if(!Array.isArray(donnees))return;
+
+    for(const [suffixe,fiche] of donnees){
+      if(colis.has(suffixe)){
+        colis.set(suffixe,{
+          ...colis.get(suffixe),
+          ...fiche
+        });
+      }
+    }
+  }catch(e){
+    console.log("Aucune sauvegarde précédente");
+  }
+}
+
 function afficherColis(){
   liste.innerHTML="";
 
@@ -282,18 +245,19 @@ function afficherColis(){
     a.suffixe.localeCompare(b.suffixe)
   );
 
-  resume.textContent=elements.length+" colis uniques détectés / capacité maximale 200";
-
+  const detectes=elements.filter(c=>c.occurrences>0).length;
+  const incomplets=elements.filter(c=>!c.adresse).length;
   const incidents=elements.filter(c=>
     c.statut==="Incident"||c.statut==="Retour à Cainiao"
   ).length;
 
-  const incomplets=elements.filter(c=>
-    !c.adresse||/numéro de maison à confirmer/i.test(c.alerte)
-  ).length;
+  resume.textContent=
+    elements.length+" colis enregistrés • "+
+    detectes+" références retrouvées dans la vidéo";
 
   compteurs.textContent=
-    incidents+" incident(s) • "+incomplets+" adresse(s) à vérifier";
+    incomplets+" adresse(s) à récupérer • "+
+    incidents+" incident(s) enregistré(s)";
 
   for(const c of elements){
     const fiche=document.createElement("div");
@@ -308,11 +272,13 @@ function afficherColis(){
       const strong=document.createElement("strong");
       strong.textContent=label+" : ";
       p.appendChild(strong);
-      p.appendChild(document.createTextNode(valeur||"Non reconnu"));
+      p.appendChild(document.createTextNode(
+        valeur||"À récupérer"
+      ));
       fiche.appendChild(p);
     }
 
-    ajouter("Référence",c.reference);
+    ajouter("Référence Cainiao",c.reference);
     ajouter("Nom",c.nom);
     ajouter("Téléphone",c.telephone);
     ajouter("Adresse",c.adresse);
@@ -323,49 +289,83 @@ function afficherColis(){
     alerte.textContent="Contrôle : "+c.alerte;
     fiche.appendChild(alerte);
 
+    const detection=document.createElement("p");
+    detection.className=c.occurrences?"ok":"petit";
+    detection.textContent=c.occurrences
+      ? "Référence retrouvée "+c.occurrences+" fois dans la vidéo"
+      : "Référence pas encore retrouvée dans la vidéo";
+    fiche.appendChild(detection);
+
     if(c.lectureCorrigee){
-      const lecture=document.createElement("p");
-      lecture.className="warning";
-      lecture.textContent="Référence corrigée par OCR — à contrôler";
-      fiche.appendChild(lecture);
+      const correction=document.createElement("p");
+      correction.className="warning";
+      correction.textContent=
+        "Lecture OCR corrigée — référence à contrôler";
+      fiche.appendChild(correction);
     }
 
-    const details=document.createElement("details");
-    const summary=document.createElement("summary");
-    summary.textContent="Voir les preuves OCR";
-    details.appendChild(summary);
+    if(c.preuves.length){
+      const details=document.createElement("details");
+      const summary=document.createElement("summary");
+      summary.textContent="Voir les preuves OCR";
+      details.appendChild(summary);
 
-    for(const preuve of c.preuves){
-      const pre=document.createElement("pre");
-      pre.textContent=preuve;
-      details.appendChild(pre);
+      for(const preuve of c.preuves){
+        const pre=document.createElement("pre");
+        pre.textContent=preuve;
+        details.appendChild(pre);
+      }
+
+      fiche.appendChild(details);
     }
 
-    fiche.appendChild(details);
     liste.appendChild(fiche);
   }
 }
 
-// Attend le changement d'image de la vidéo
-function attendreImageVideo(){
+// Attend correctement le déplacement de la vidéo
+function allerAuTemps(temps){
   return new Promise((resolve,reject)=>{
+    if(Math.abs(video.currentTime-temps)<0.01){
+      resolve();
+      return;
+    }
+
+    let termine=false;
+
+    const nettoyer=()=>{
+      video.removeEventListener("seeked",fin);
+      video.removeEventListener("error",erreur);
+      clearTimeout(timeout);
+    };
+
+    const fin=()=>{
+      if(termine)return;
+      termine=true;
+      nettoyer();
+      resolve();
+    };
+
+    const erreur=()=>{
+      if(termine)return;
+      termine=true;
+      nettoyer();
+      reject(new Error("Impossible de lire cette image vidéo."));
+    };
+
     const timeout=setTimeout(()=>{
+      if(termine)return;
+      termine=true;
+      nettoyer();
       reject(new Error("Délai dépassé pendant la lecture vidéo."));
     },10000);
 
-    video.addEventListener("seeked",()=>{
-      clearTimeout(timeout);
-      resolve();
-    },{once:true});
-
-    video.addEventListener("error",()=>{
-      clearTimeout(timeout);
-      reject(new Error("Impossible de lire cette vidéo."));
-    },{once:true});
+    video.addEventListener("seeked",fin,{once:true});
+    video.addEventListener("error",erreur,{once:true});
+    video.currentTime=temps;
   });
 }
 
-// Analyse vidéo
 async function analyserVideo(){
   if(!videoFile.files[0]){
     statut.textContent="Importe d'abord une vidéo.";
@@ -373,10 +373,17 @@ async function analyserVideo(){
   }
 
   analyser.disabled=true;
-  colis.clear();
   texteComplet="";
+  texteOCR.textContent="Analyse en cours...";
+
+  // On conserve les fiches existantes et leurs références.
+  for(const fiche of colis.values()){
+    fiche.occurrences=0;
+    fiche.preuves=[];
+    fiche.lectureCorrigee=false;
+  }
+
   afficherColis();
-  texteOCR.textContent="";
 
   try{
     if(!video.duration||!Number.isFinite(video.duration)){
@@ -400,26 +407,33 @@ async function analyserVideo(){
       throw new Error("La vidéo ne fournit pas d'image lisible.");
     }
 
+    // Intervalle entre les images analysées.
+    // 0.75 seconde peut être lent sur un iPhone.
     const intervalle=0.75;
     const total=Math.ceil(video.duration/intervalle);
 
     for(let i=0;i<total;i++){
-      const temps=Math.min(i*intervalle,Math.max(0,video.duration-0.1));
+      const temps=Math.min(
+        i*intervalle,
+        Math.max(0,video.duration-0.1)
+      );
 
-      video.currentTime=temps;
-      await attendreImageVideo();
+      await allerAuTemps(temps);
 
-      contexte.drawImage(video,0,0,canvas.width,canvas.height);
+      contexte.drawImage(
+        video,0,0,canvas.width,canvas.height
+      );
 
       const resultat=await worker.recognize(canvas);
       const texte=resultat.data.text||"";
 
-      texteComplet+="\n--- Image "+(i+1)+" ---\n"+texte;
+      texteComplet+=
+        "\n--- Image "+(i+1)+" ---\n"+texte;
 
       const references=extraireNumeros(texte);
 
       for(const reference of references){
-        enregistrerFiche(reference,texte);
+        enregistrerPreuve(reference,texte);
       }
 
       afficherColis();
@@ -427,17 +441,22 @@ async function analyserVideo(){
 
       statut.textContent=
         "Analyse : "+(i+1)+" / "+total+" images\n"+
-        colis.size+" colis uniques détectés.";
+        colis.size+" colis conservés.\n"+
+        referencesConnues.filter(s=>
+          colis.get(s).occurrences>0
+        ).length+" références retrouvées.";
 
       await new Promise(resolve=>setTimeout(resolve,0));
     }
 
     statut.textContent=
       "Analyse terminée.\n"+
-      colis.size+" colis uniques détectés.";
+      referencesConnues.filter(s=>
+        colis.get(s).occurrences>0
+      ).length+" références retrouvées sur 12.";
 
     afficherColis();
-    texteOCR.textContent=texteComplet;
+    sauvegarder();
 
   }catch(erreur){
     statut.textContent="Erreur : "+erreur.message;
@@ -446,8 +465,20 @@ async function analyserVideo(){
   }
 }
 
-analyser.addEventListener("click",analyserVideo);
-</script>
+videoFile.addEventListener("change",()=>{
+  const fichier=videoFile.files[0];
+  if(!fichier)return;
 
+  video.src=URL.createObjectURL(fichier);
+  video.hidden=false;
+  statut.textContent="Vidéo chargée. Tu peux lancer l'analyse.";
+});
+
+analyser.addEventListener("click",analyserVideo);
+
+creerFichesInitiales();
+chargerSauvegarde();
+afficherColis();
+</script>
 </body>
 </html>

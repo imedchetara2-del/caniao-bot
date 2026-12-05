@@ -3,8 +3,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CANIAO BOT</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
@@ -16,433 +15,290 @@
       color: white;
       font-family: Arial, sans-serif;
     }
-    h1 { color: #43d9a3; margin-bottom: 5px; }
-    .sous-titre { color: #b8c3d5; margin-top: 0; }
-    .bloc {
-      background: #1c293b;
+    h1 { color: #43d9a3; text-align: center; }
+    .panel {
+      background: #1d2a3d;
       border-radius: 14px;
       padding: 15px;
-      margin: 15px 0;
+      margin: 14px 0;
     }
-    button, .bouton {
+    button, input {
       width: 100%;
       padding: 14px;
       margin-top: 10px;
       border: 0;
-      border-radius: 10px;
-      background: #20b987;
-      color: #061b16;
+      border-radius: 9px;
       font-size: 16px;
+    }
+    button {
+      background: #43d9a3;
+      color: #10251e;
       font-weight: bold;
     }
     button:disabled { opacity: .5; }
-    input[type=file] {
-      width: 100%;
-      margin-top: 12px;
-      color: white;
-    }
-    video {
-      width: 100%;
-      margin-top: 12px;
-      border-radius: 10px;
-      background: black;
-    }
-    progress { width: 100%; height: 15px; }
-    .petit { color: #b8c3d5; font-size: 13px; }
-    .vert { color: #43d9a3; }
-    .orange { color: #ffc15c; }
-    .rouge { color: #ff7777; }
-    .colis {
-      background: #26364c;
-      padding: 12px;
-      border-radius: 9px;
-      margin: 9px 0;
-      overflow-wrap: anywhere;
-    }
-    .reference { font-weight: bold; color: #43d9a3; }
-    textarea {
-      width: 100%;
-      min-height: 180px;
-      background: #0c1421;
-      color: white;
-      border: 1px solid #53647b;
-      border-radius: 9px;
+    video { width: 100%; border-radius: 10px; margin-top: 12px; }
+    .resultat {
       padding: 10px;
-      font-size: 13px;
+      margin: 7px 0;
+      background: #293a50;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
-    .secondaire {
-      background: #40516a;
-      color: white;
-    }
-    .alerte {
-      color: #ffc15c;
-      font-size: 13px;
-      line-height: 1.5;
+    .numero { color: #43d9a3; font-size: 20px; font-weight: bold; }
+    .petit { color: #bdc9d8; font-size: 13px; }
+    #statut { color: #ffd166; white-space: pre-wrap; }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #0b1220;
+      padding: 10px;
+      border-radius: 8px;
+      max-height: 300px;
+      overflow: auto;
+      font-size: 12px;
     }
   </style>
 </head>
 <body>
 
   <h1>CANIAO BOT</h1>
-  <p class="sous-titre">Assistant de tournée — Cainiao Belgique</p>
+  <p style="text-align:center">Ton assistant de tournée</p>
 
-  <div class="bloc">
+  <div class="panel">
     <h3>1. Importer l'enregistrement LDS EPOD</h3>
-    <p class="petit">
-      Filme ton écran pendant que tu fais défiler les colis dans LDS EPOD,
-      puis importe la vidéo ici.
-    </p>
+    <p class="petit">Filme les listes en faisant défiler les colis dans LDS EPOD, puis importe la vidéo ici.</p>
     <input id="videoFile" type="file" accept="video/*">
-    <video id="video" controls playsinline></video>
-    <button id="analyserBtn" onclick="analyserVideo()" disabled>
-      Analyser la vidéo
-    </button>
-    <p id="etat">En attente d'une vidéo.</p>
-    <progress id="progression" value="0" max="100"></progress>
+    <video id="video" controls playsinline hidden></video>
+    <button id="analyser">Analyser toute la vidéo</button>
+    <p id="statut">En attente de la vidéo.</p>
   </div>
 
-  <div class="bloc">
-    <h3>2. Colis détectés</h3>
-    <p id="compteur">0 référence détectée</p>
-    <div id="resultats">
-      <p class="petit">Les références apparaîtront ici après l'analyse.</p>
-    </div>
+  <div class="panel">
+    <h3>2. Résumé de tournée</h3>
+    <p id="resume">0 colis uniques détectés</p>
+    <div id="liste"></div>
   </div>
 
-  <div class="bloc">
-    <h3>3. Texte lu sur la vidéo</h3>
-    <p class="petit">
-      Le texte OCR permet de contrôler les références et les adresses.
-      Une lecture automatique peut contenir des erreurs.
-    </p>
-    <textarea id="texteOCR" placeholder="Le texte reconnu apparaîtra ici..." readonly></textarea>
-    <button class="secondaire" onclick="copierTexte()">Copier le texte OCR</button>
-  </div>
-
-  <div class="bloc">
-    <h3>4. Prochaine étape</h3>
-    <p class="alerte">
-      Les références connues peuvent être retrouvées malgré certaines erreurs OCR.
-      Les adresses, les numéros de maison et les positions GPS ne sont pas encore
-      vérifiés par ce prototype.
-    </p>
-    <p class="petit">
-      CANIAO BOT conseille, toi tu décides. Il ne modifie pas LDS EPOD.
-    </p>
+  <div class="panel">
+    <h3>3. Texte reconnu par OCR</h3>
+    <p class="petit">Contrôle les références reconnues dans la vidéo.</p>
+    <pre id="texteOCR">Aucune analyse effectuée.</pre>
   </div>
 
 <script>
-const REFERENCES_CONNues = [
-  "ZB032LGG0006199939",
-  "ZB032LGG0006187387",
-  "ZB032LGG0006202311",
-  "ZB032LGG0006193085",
-  "ZB032LGG0006202550",
-  "ZB032LGG0006198779",
-  "ZB032LGG0006200631",
-  "ZB032LGG0006200611",
-  "ZB032LGG0006191600",
-  "ZB032LGG0006186626",
-  "ZB032LGG0006153784",
-  "ZB032LGG0000268905"
-];
-
-let colisDetectes = [];
-let workerOCR = null;
-
+const videoFile = document.getElementById("videoFile");
 const video = document.getElementById("video");
-const fichier = document.getElementById("videoFile");
-const boutonAnalyser = document.getElementById("analyserBtn");
+const analyser = document.getElementById("analyser");
+const statut = document.getElementById("statut");
+const resume = document.getElementById("resume");
+const liste = document.getElementById("liste");
+const texteOCR = document.getElementById("texteOCR");
 
-fichier.addEventListener("change", function() {
-  const file = this.files && this.files[0];
-  if (!file) return;
+let colis = new Map();
+let worker = null;
+let texteComplet = "";
 
-  video.src = URL.createObjectURL(file);
-  boutonAnalyser.disabled = false;
-  document.getElementById("etat").textContent = "Vidéo chargée. Prête à être analysée.";
+// Charge la vidéo
+videoFile.addEventListener("change", () => {
+  const fichier = videoFile.files[0];
+  if (!fichier) return;
+
+  video.src = URL.createObjectURL(fichier);
+  video.hidden = false;
+  statut.textContent = "Vidéo chargée. Tu peux lancer l'analyse.";
 });
 
-/* Nettoyage du texte OCR */
-function nettoyerTexte(texte) {
-  return (texte || "")
-    .toUpperCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^A-Z0-9]/g, "");
+// Corrige les confusions OCR fréquentes dans les chiffres
+function corrigerChiffres(texte) {
+  return texte
+    .replace(/[OQ]/g, "0")
+    .replace(/[IL|]/g, "1")
+    .replace(/S/g, "5")
+    .replace(/B/g, "8");
 }
 
-/* Distance de Levenshtein */
-function distanceEdition(a, b) {
-  const tableau = Array.from({ length: a.length + 1 }, () =>
-    Array(b.length + 1).fill(0)
-  );
+// Détecte une référence Cainiao et extrait ses 4 derniers chiffres.
+// On vérifie d'abord la structure de la référence pour éviter
+// de prendre les compteurs de l'en-tête ou des numéros quelconques.
+function extraireNumeros(texte) {
+  const lignes = (texte || "").toUpperCase().split(/\n+/);
+  const trouves = new Map();
 
-  for (let i = 0; i <= a.length; i++) tableau[i][0] = i;
-  for (let j = 0; j <= b.length; j++) tableau[0][j] = j;
+  for (const ligne of lignes) {
+    const compact = ligne.replace(/[^A-Z0-9]/g, "");
 
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const cout = a[i - 1] === b[j - 1] ? 0 : 1;
-      tableau[i][j] = Math.min(
-        tableau[i - 1][j] + 1,
-        tableau[i][j - 1] + 1,
-        tableau[i - 1][j - 1] + cout
-      );
-    }
-  }
-  return tableau[a.length][b.length];
-}
+    // Variantes possibles de ZB et de la partie centrale,
+    // notamment les confusions entre L, 1, G et 6.
+    const regex =
+      /(?:ZB|7B|BZ|7ZB|Z8|78|7Z)0?32[LI1](?:GG|G6|6G|66)[0-9OQIL]{6,12}/g;
 
-/* Corrige les confusions OCR les plus fréquentes */
-function variantesOCR(texte) {
-  return [
-    texte,
-    texte.replace(/O/g, "0").replace(/[IL]/g, "1"),
-    texte.replace(/0/g, "O").replace(/1/g, "I"),
-    texte.replace(/Z/g, "B"),
-    texte.replace(/B/g, "Z")
-  ];
-}
+    const references = compact.match(regex) || [];
 
-/*
-  Recherche une référence connue dans une ligne OCR.
-  On compare plusieurs petites portions du texte à chaque référence.
-*/
-function meilleurMatch(ligne, reference) {
-  const brut = nettoyerTexte(ligne);
-  const cible = reference;
-  let meilleur = 999;
+    for (const reference of references) {
+      const corrigee = reference
+        .replace(/[OQ]/g, "0")
+        .replace(/[IL]/g, "1");
 
-  const longueurs = [
-    cible.length - 2,
-    cible.length - 1,
-    cible.length,
-    cible.length + 1,
-    cible.length + 2
-  ];
+      const suffixe = corrigee.slice(-4);
 
-  for (const variante of variantesOCR(brut)) {
-    for (const longueur of longueurs) {
-      if (longueur < 10 || longueur > variante.length) continue;
-
-      for (let i = 0; i <= variante.length - longueur; i++) {
-        const morceau = variante.slice(i, i + longueur);
-        const score = distanceEdition(morceau, cible);
-        if (score < meilleur) meilleur = score;
-        if (meilleur === 0) return 0;
-      }
-    }
-  }
-  return meilleur;
-}
-
-/* Analyse toutes les lignes et leurs voisines */
-function detecterReferences(texteComplet) {
-  const lignes = texteComplet
-    .split(/\n/)
-    .map(l => l.trim())
-    .filter(Boolean);
-
-  const resultats = new Map();
-
-  for (let i = 0; i < lignes.length; i++) {
-    const contexte = [
-      lignes[i - 1] || "",
-      lignes[i],
-      lignes[i + 1] || ""
-    ].join(" ");
-
-    for (const reference of REFERENCES_CONNues) {
-      const score = meilleurMatch(contexte, reference);
-
-      if (score <= 2) {
-        const precedent = resultats.get(reference);
-        if (!precedent || score < precedent.score) {
-          resultats.set(reference, {
-            reference,
-            score,
-            ligne: lignes[i]
-          });
-        }
+      if (/^[0-9]{4}$/.test(suffixe)) {
+        trouves.set(suffixe, reference);
       }
     }
   }
 
-  return Array.from(resultats.values())
-    .sort((a, b) => REFERENCES_CONNues.indexOf(a.reference) -
-                    REFERENCES_CONNues.indexOf(b.reference));
+  return [...trouves.entries()].map(([suffixe, reference]) => ({
+    suffixe,
+    reference
+  }));
 }
 
-/* Affiche les résultats */
-function afficherResultats() {
-  const zone = document.getElementById("resultats");
-  const compteur = document.getElementById("compteur");
+// Affiche les colis détectés
+function afficherColis() {
+  liste.innerHTML = "";
 
-  compteur.textContent =
-    colisDetectes.length + " référence(s) connue(s) retrouvée(s)";
+  const numeros = [...colis.keys()].sort();
 
-  if (!colisDetectes.length) {
-    zone.innerHTML =
-      '<p class="orange">Aucune référence connue reconnue avec suffisamment de certitude.</p>';
-    return;
+  resume.textContent =
+    numeros.length + " colis uniques détectés";
+
+  for (const numero of numeros) {
+    const element = document.createElement("div");
+    element.className = "resultat";
+
+    const gauche = document.createElement("span");
+    gauche.textContent = "Colis";
+
+    const droite = document.createElement("span");
+    droite.className = "numero";
+    droite.textContent = numero;
+
+    element.append(gauche, droite);
+    liste.appendChild(element);
   }
+}
 
-  zone.innerHTML = "";
+// Attend que la vidéo ait changé d'image
+function attendreImageVideo() {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      reject(new Error("Délai dépassé pendant la lecture de la vidéo."));
+    }, 10000);
 
-  colisDetectes.forEach((colis, index) => {
-    const div = document.createElement("div");
-    div.className = "colis";
+    const termine = () => {
+      clearTimeout(timeout);
+      resolve();
+    };
 
-    const niveau = colis.score === 0
-      ? '<span class="vert">Lecture exacte</span>'
-      : '<span class="orange">Lecture OCR corrigée — à contrôler</span>';
-
-    div.innerHTML = `
-      <div>Colis ${index + 1}</div>
-      <div class="reference">${colis.reference}</div>
-      <div class="petit">${niveau}</div>
-    `;
-
-    zone.appendChild(div);
+    video.addEventListener("seeked", termine, { once: true });
+    video.addEventListener("error", () => {
+      clearTimeout(timeout);
+      reject(new Error("Impossible de lire cette vidéo."));
+    }, { once: true });
   });
 }
 
-/* Démarre l'OCR sur les images de la vidéo */
+// Analyse toute la vidéo
 async function analyserVideo() {
-  if (!video.src || !video.duration || !isFinite(video.duration)) {
-    alert("Charge d'abord une vidéo lisible.");
+  const fichier = videoFile.files[0];
+
+  if (!fichier) {
+    statut.textContent = "Importe d'abord une vidéo.";
     return;
   }
 
-  boutonAnalyser.disabled = true;
-  colisDetectes = [];
-  afficherResultats();
-
-  const etat = document.getElementById("etat");
-  const progression = document.getElementById("progression");
-  const zoneOCR = document.getElementById("texteOCR");
-
-  zoneOCR.value = "";
-  progression.value = 0;
+  analyser.disabled = true;
+  colis.clear();
+  texteComplet = "";
+  afficherColis();
+  texteOCR.textContent = "";
+  statut.textContent = "Préparation de l'analyse...";
 
   try {
-    etat.textContent = "Préparation du moteur OCR...";
+    if (!video.duration || !Number.isFinite(video.duration)) {
+      await new Promise((resolve, reject) => {
+        video.addEventListener("loadedmetadata", resolve, { once: true });
+        video.addEventListener("error", reject, { once: true });
+      });
+    }
 
-    if (!workerOCR) {
-      workerOCR = await Tesseract.createWorker("eng");
+    if (!worker) {
+      worker = await Tesseract.createWorker("eng");
     }
 
     const canvas = document.createElement("canvas");
     const contexte = canvas.getContext("2d");
 
-    canvas.width = 1280;
-    canvas.height = 900;
+    const largeur = video.videoWidth;
+    const hauteur = video.videoHeight;
+
+    if (!largeur || !hauteur) {
+      throw new Error("La vidéo ne fournit pas d'image lisible.");
+    }
+
+    canvas.width = largeur;
+    canvas.height = hauteur;
 
     const duree = video.duration;
-    const intervalle = 1.5;
-    const total = Math.max(1, Math.ceil(duree / intervalle));
-
-    let texteTotal = "";
+    const intervalle = 0.75;
+    const total = Math.ceil(duree / intervalle);
 
     for (let i = 0; i < total; i++) {
-      const temps = Math.min(i * intervalle, Math.max(0, duree - 0.1));
-
-      await allerAuTemps(video, temps);
-
-      contexte.fillStyle = "#ffffff";
-      contexte.fillRect(0, 0, canvas.width, canvas.height);
-
-      const ratio = Math.min(
-        canvas.width / video.videoWidth,
-        canvas.height / video.videoHeight
+      const temps = Math.min(
+        i * intervalle,
+        Math.max(0, duree - 0.1)
       );
 
-      const largeur = video.videoWidth * ratio;
-      const hauteur = video.videoHeight * ratio;
+      video.currentTime = temps;
+      await attendreImageVideo();
 
-      contexte.drawImage(
-        video,
-        (canvas.width - largeur) / 2,
-        (canvas.height - hauteur) / 2,
-        largeur,
-        hauteur
-      );
+      contexte.drawImage(video, 0, 0, largeur, hauteur);
 
-      etat.textContent =
-        "Lecture de l'image " + (i + 1) + " sur " + total + "...";
+      const resultat = await worker.recognize(canvas);
+      const texte = resultat.data.text || "";
 
-      const resultat = await workerOCR.recognize(canvas);
-      const texteImage = resultat.data.text || "";
+      texteComplet += "\n" + texte;
 
-      texteTotal += "\n\n--- IMAGE " + (i + 1) +
-                    " — " + temps.toFixed(1) + " secondes ---\n" +
-                    texteImage;
+      const trouves = extraireNumeros(texte);
 
-      zoneOCR.value = texteTotal;
+      for (const element of trouves) {
+        if (!colis.has(element.suffixe)) {
+          colis.set(element.suffixe, {
+            reference: element.reference,
+            occurrences: 1
+          });
+        } else {
+          colis.get(element.suffixe).occurrences++;
+        }
+      }
 
-      const trouves = detecterReferences(texteTotal);
-      colisDetectes = trouves;
-      afficherResultats();
+      afficherColis();
+      texteOCR.textContent = texteComplet;
 
-      progression.value = Math.round(((i + 1) / total) * 100);
+      statut.textContent =
+        "Analyse : " + (i + 1) + " / " + total + " images\n" +
+        colis.size + " colis uniques détectés.";
+
+      await new Promise(resolve => setTimeout(resolve, 0));
     }
 
-    etat.textContent = "Analyse terminée.";
-    zoneOCR.value = texteTotal;
+    statut.textContent =
+      "Analyse terminée.\n" +
+      colis.size + " colis uniques détectés.";
 
-    colisDetectes = detecterReferences(texteTotal);
-    afficherResultats();
-
-    if (colisDetectes.length === 0) {
-      etat.textContent =
-        "Analyse terminée, mais aucune référence connue n'a été confirmée.";
-    }
+    afficherColis();
+    texteOCR.textContent = texteComplet;
 
   } catch (erreur) {
-    console.error(erreur);
-    etat.textContent = "Erreur pendant l'analyse : " + erreur.message;
-    alert("L'analyse a rencontré une erreur. Réessaie avec la vidéo.");
+    statut.textContent = "Erreur : " + erreur.message;
   } finally {
-    boutonAnalyser.disabled = false;
+    analyser.disabled = false;
   }
 }
 
-/* Attend que la vidéo atteigne une image précise */
-function allerAuTemps(videoElement, temps) {
-  return new Promise((resolve, reject) => {
-    const securite = setTimeout(() => {
-      reject(new Error("La vidéo n'a pas pu atteindre l'image demandée."));
-    }, 10000);
-
-    function termine() {
-      clearTimeout(securite);
-      videoElement.removeEventListener("seeked", termine);
-      resolve();
-    }
-
-    videoElement.addEventListener("seeked", termine, { once: true });
-    videoElement.currentTime = temps;
-  });
-}
-
-/* Copie le texte OCR */
-async function copierTexte() {
-  const texte = document.getElementById("texteOCR").value;
-
-  if (!texte) {
-    alert("Aucun texte à copier.");
-    return;
-  }
-
-  try {
-    await navigator.clipboard.writeText(texte);
-    alert("Texte OCR copié.");
-  } catch (e) {
-    document.getElementById("texteOCR").select();
-    alert("Sélectionne le texte puis copie-le.");
-  }
-}
+analyser.addEventListener("click", analyserVideo);
 </script>
 
 </body>

@@ -31,6 +31,7 @@ video{width:100%;border-radius:10px;margin-top:8px}
 progress{width:100%;height:18px}
 .hidden{display:none}
 #lecteurQR{width:100%;margin-top:10px}
+hr{border:0;border-top:1px solid #52647a;margin:16px 0}
 </style>
 </head>
 <body>
@@ -68,21 +69,42 @@ progress{width:100%;height:18px}
 <input id="nouvelleAdresse" placeholder="Adresse complète">
 <input id="nouveauTelephone" placeholder="Téléphone">
 <select id="nouveauStatut">
-<option>Assigné</option><option>À faire</option><option>Réussi</option>
-<option>Échoué</option><option>Incident</option><option>Livraison</option>
+<option>Assigné</option>
+<option>À faire</option>
+<option>Réussi</option>
+<option>Échoué</option>
+<option>Incident</option>
+<option>Livraison</option>
 </select>
 <button onclick="ajouterColis()">Ajouter le colis</button>
 </div>
 
 <div class="panel">
-<h2>5. GPS — vérifier ou enregistrer un point</h2>
-<p class="small">Colle des coordonnées GPS ou un lien Apple Plans contenant des coordonnées. Vérifie le point dans Plans avant de le confirmer.</p>
+<h2>5. GPS et vérification de l'adresse</h2>
+<p class="small">Choisis un colis pour vérifier son adresse dans Apple Plans et enregistrer son GPS.</p>
+
 <select id="choixGPS"></select>
+
+<hr>
+<h2>Vérifier l'adresse avec Apple Plans</h2>
+<p class="small">Ouvre l'adresse dans Apple Plans. Vérifie la rue, le numéro de maison, la boîte, le code postal et la ville.</p>
+<button onclick="ouvrirAdresseApplePlans()">Ouvrir l'adresse dans Apple Plans</button>
+
+<div id="etatAdresse" class="status">Aucune vérification effectuée.</div>
+
+<button onclick="confirmerAdresseVerifiee()">Confirmer : adresse correcte</button>
+<button class="danger" onclick="signalerAdresseIncorrecte()">Signaler : adresse incorrecte</button>
+
+<p class="small">La confirmation est manuelle : CANIAO BOT ne lit pas automatiquement les résultats affichés dans Apple Plans.</p>
+
+<hr>
+<h2>Enregistrer le point GPS</h2>
+<p class="small">Colle des coordonnées GPS ou un lien Apple Plans contenant des coordonnées.</p>
 <textarea id="gpsSaisi" placeholder="Exemple : 51,18867° N, 3,14411° E"></textarea>
 <button onclick="previsualiserGPS()">Lire les coordonnées</button>
 <div id="apercuGPS" class="status">Aucune coordonnée lue.</div>
 <button onclick="confirmerGPS()">Confirmer le GPS pour ce colis</button>
-<p class="small">GPS confirmé ne signifie pas adresse vérifiée.</p>
+<p class="small">Un GPS confirmé ne signifie pas que l'adresse est vérifiée.</p>
 </div>
 
 <div class="panel">
@@ -163,14 +185,19 @@ colis=anciens;
 }else{
 colis=fichesInitiales.map(base=>{
 const ancien=anciens.find(c=>c.reference===base.reference);
-if(!ancien)return {...base};
-return {...base,...ancien,
+if(!ancien)return {...base,adresseStatut:"Non vérifiée"};
+
+return {
+...base,
+...ancien,
 nom:ancien.nom||base.nom,
 adresse:ancien.adresse||base.adresse,
 telephone:ancien.telephone||base.telephone,
-statut:ancien.statut==="À vérifier"&&base.statut!=="À vérifier"?base.statut:ancien.statut
+statut:ancien.statut==="À vérifier"&&base.statut!=="À vérifier"?base.statut:ancien.statut,
+adresseStatut:ancien.adresseStatut||"Non vérifiée"
 };
 });
+
 anciens.forEach(c=>{
 if(!colis.some(x=>x.reference===c.reference))colis.push(c);
 });
@@ -180,20 +207,26 @@ colis.forEach(c=>{
 c.gpsConfirme=!!c.gpsConfirme;
 c.ocrChamps=c.ocrChamps||{};
 c.ocrTrouve=!!c.ocrTrouve;
+c.adresseStatut=c.adresseStatut||"Non vérifiée";
 c.sequence=c.sequence||null;
 });
 sauvegarder();
 afficherColis();
 }
 
+/* NOUVELLE TOURNEE */
+
 function nouvelleTournee(){
 if(!confirm("Effacer tous les colis, GPS et résultats OCR de cette tournée ?"))return;
+
 colis=[];
 localStorage.setItem(CLE_VIERGE,"1");
 localStorage.setItem(CLE_COLIS,"[]");
 localStorage.removeItem(CLE_OCR);
+
 dernierTexteOCR="";
 coordonneesEnAttente=null;
+
 document.getElementById("videoInput").value="";
 document.getElementById("videoPreview").removeAttribute("src");
 document.getElementById("videoPreview").classList.add("hidden");
@@ -202,21 +235,26 @@ document.getElementById("resultatsOCR").textContent="Aucune analyse.";
 document.getElementById("progressionOCR").value=0;
 document.getElementById("gpsSaisi").value="";
 document.getElementById("apercuGPS").textContent="Aucune coordonnée lue.";
+document.getElementById("etatAdresse").textContent="Aucune vérification effectuée.";
 document.getElementById("correspondanceQR").innerHTML="";
+
 afficherColis();
 }
 
 /* AFFICHAGE */
 
 function classeColis(c){
+if(c.adresseStatut==="Incorrecte — correction nécessaire")return "red";
 if(!c.adresse)return "red";
-if(c.gpsConfirme)return "green";
+if(c.gpsConfirme&&c.adresseStatut==="Vérifiée par l'utilisateur")return "green";
 if(c.statut==="Incident"||c.statut==="Échoué")return "orange";
 return "";
 }
 
 function afficherColis(){
-document.getElementById("compteur").textContent=colis.length+" colis enregistrés — capacité prévue : 200 colis.";
+document.getElementById("compteur").textContent=
+colis.length+" colis enregistrés — capacité prévue : 200 colis.";
+
 const liste=document.getElementById("listeColis");
 
 if(!colis.length){
@@ -227,7 +265,23 @@ return;
 
 liste.innerHTML=colis.map((c,i)=>{
 const adresse=c.adresse?echapper(c.adresse):"<span class='bad'>Adresse manquante</span>";
-const gps=c.gpsConfirme?"<span class='ok'>GPS confirmé</span>":"<span class='warn'>GPS à vérifier</span>";
+
+const gps=c.gpsConfirme
+?"<span class='ok'>GPS confirmé</span>"
+:"<span class='warn'>GPS à vérifier</span>";
+
+let verificationAdresse;
+
+if(c.adresseStatut==="Vérifiée par l'utilisateur"){
+verificationAdresse="<span class='ok'>Adresse vérifiée par toi dans Plans</span>";
+}else if(c.adresseStatut==="Incorrecte — correction nécessaire"){
+verificationAdresse="<span class='bad'>Adresse signalée incorrecte</span>";
+}else if(c.adresseStatut==="À vérifier"){
+verificationAdresse="<span class='warn'>À vérifier dans Apple Plans</span>";
+}else{
+verificationAdresse="<span class='warn'>Non vérifiée</span>";
+}
+
 const proposition=c.ocrChamps?.adresse?.valeur
 ?`<p class="warn">Adresse proposée par OCR : ${echapper(c.ocrChamps.adresse.valeur)}</p>`:"";
 
@@ -235,30 +289,47 @@ return `<div class="card ${classeColis(c)}">
 <h3>${i+1}. ${echapper(c.reference)}</h3>
 <p><b>Client :</b> ${echapper(c.nom||"Non renseigné")}</p>
 <p><b>Adresse :</b> ${adresse}</p>
+<p><b>Vérification Apple Plans :</b> ${verificationAdresse}</p>
 <p><b>Téléphone :</b> ${echapper(c.telephone||"Non renseigné")}</p>
 <p><b>Statut LDS EPOD :</b> ${echapper(c.statut||"À vérifier")}</p>
 <p>${gps} — ${c.gps?echapper(c.gps.lat.toFixed(5)+", "+c.gps.lon.toFixed(5)):"Aucune coordonnée"}</p>
 <p><b>OCR :</b> ${c.ocrTrouve?"Référence détectée":"Pas encore détectée"}</p>
 ${proposition}
 <p><b>Ordre CANIAO :</b> ${c.sequence?"N° "+c.sequence:"Pas encore attribué"}</p>
-<button class="secondary" onclick="selectionnerGPS('${echapper(c.reference)}')">Choisir pour GPS</button>
+<button class="secondary" onclick="selectionnerGPS('${echapper(c.reference)}')">Choisir ce colis</button>
+<button class="secondary" onclick="ouvrirAdressePourColis('${echapper(c.reference)}')">Vérifier dans Apple Plans</button>
 <button class="secondary" onclick="modifierColis('${echapper(c.reference)}')">Modifier la fiche</button>
 </div>`;
 }).join("");
+
 remplirChoixGPS();
 }
 
 function remplirChoixGPS(){
 const s=document.getElementById("choixGPS");
 const ancienne=s.value;
+
 s.innerHTML='<option value="">Choisir un colis</option>'+colis.map(c=>
 `<option value="${echapper(c.reference)}">${echapper(c.reference)} — ${echapper(c.nom||c.adresse||"Sans adresse")}</option>`
 ).join("");
+
 if(colis.some(c=>c.reference===ancienne))s.value=ancienne;
 }
 
+/* SELECTION */
+
 function selectionnerGPS(ref){
 document.getElementById("choixGPS").value=ref;
+const c=trouverColis(ref);
+
+if(c){
+document.getElementById("etatAdresse").textContent=
+c.adresseStatut==="Vérifiée par l'utilisateur"
+?"Adresse déjà confirmée par toi."
+:c.adresseStatut==="Incorrecte — correction nécessaire"
+?"Adresse signalée incorrecte."
+:"Adresse non encore confirmée.";
+}
 document.getElementById("gpsSaisi").focus();
 }
 
@@ -266,6 +337,7 @@ document.getElementById("gpsSaisi").focus();
 
 function ajouterColis(){
 const reference=document.getElementById("nouvelleReference").value.trim().toUpperCase();
+
 if(!reference)return alert("Entre une référence.");
 if(trouverColis(reference))return alert("Cette référence existe déjà.");
 
@@ -275,89 +347,229 @@ nom:document.getElementById("nouveauNom").value.trim(),
 adresse:document.getElementById("nouvelleAdresse").value.trim(),
 telephone:document.getElementById("nouveauTelephone").value.trim(),
 statut:document.getElementById("nouveauStatut").value,
-gps:null,gpsConfirme:false,sequence:null,ocrTrouve:false,ocrChamps:{}
+gps:null,
+gpsConfirme:false,
+adresseStatut:"Non vérifiée",
+sequence:null,
+ocrTrouve:false,
+ocrChamps:{}
 });
+
 sauvegarder();
 afficherColis();
-["nouvelleReference","nouveauNom","nouvelleAdresse","nouveauTelephone"].forEach(id=>document.getElementById(id).value="");
+
+["nouvelleReference","nouveauNom","nouvelleAdresse","nouveauTelephone"].forEach(id=>{
+document.getElementById(id).value="";
+});
 }
 
 function modifierColis(ref){
 const c=trouverColis(ref);
 if(!c)return;
+
+const ancienneAdresse=c.adresse||"";
+
 const nom=prompt("Nom du client :",c.nom||"");
 if(nom===null)return;
+
 const adresse=prompt("Adresse :",c.adresse||"");
 if(adresse===null)return;
+
 const telephone=prompt("Téléphone :",c.telephone||"");
 if(telephone===null)return;
+
 const statut=prompt("Statut LDS EPOD :",c.statut||"");
 if(statut===null)return;
-c.nom=nom.trim();c.adresse=adresse.trim();c.telephone=telephone.trim();c.statut=statut.trim();
-sauvegarder();afficherColis();
+
+c.nom=nom.trim();
+c.adresse=adresse.trim();
+c.telephone=telephone.trim();
+c.statut=statut.trim();
+
+if(c.adresse!==ancienneAdresse){
+c.adresseStatut="Non vérifiée";
+c.dateVerificationAdresse=null;
+}
+
+sauvegarder();
+afficherColis();
+}
+
+/* APPLE PLANS — VERIFICATION MANUELLE */
+
+function ouvrirAdressePourColis(ref){
+document.getElementById("choixGPS").value=ref;
+ouvrirAdresseApplePlans();
+}
+
+function ouvrirAdresseApplePlans(){
+const ref=document.getElementById("choixGPS").value;
+const c=trouverColis(ref);
+
+if(!c)return alert("Choisis d'abord un colis.");
+if(!c.adresse)return alert("Ce colis n'a pas d'adresse enregistrée.");
+
+let url="https://maps.apple.com/?q="+encodeURIComponent(c.adresse);
+
+if(c.gps&&Number.isFinite(c.gps.lat)&&Number.isFinite(c.gps.lon)){
+url+="&ll="+encodeURIComponent(c.gps.lat+","+c.gps.lon);
+}
+
+c.adresseStatut="À vérifier";
+sauvegarder();
+afficherColis();
+
+document.getElementById("etatAdresse").innerHTML=
+"<span class='warn'>Adresse ouverte dans Apple Plans. Vérifie le numéro, la rue, la boîte et la ville.</span><br>"+
+echapper(c.adresse);
+
+window.open(url,"_blank");
+}
+
+function confirmerAdresseVerifiee(){
+const ref=document.getElementById("choixGPS").value;
+const c=trouverColis(ref);
+
+if(!c)return alert("Choisis d'abord un colis.");
+if(!c.adresse)return alert("Adresse manquante.");
+
+const confirmation=confirm(
+"As-tu vérifié cette adresse dans Apple Plans ?\n\n"+
+c.adresse+
+"\n\nConfirmer que la rue, le numéro, la boîte et la ville correspondent ?"
+);
+
+if(!confirmation)return;
+
+c.adresseStatut="Vérifiée par l'utilisateur";
+c.dateVerificationAdresse=new Date().toISOString();
+
+sauvegarder();
+afficherColis();
+
+document.getElementById("etatAdresse").innerHTML=
+"<span class='ok'>Adresse confirmée par toi.</span><br>"+
+echapper(c.adresse);
+}
+
+function signalerAdresseIncorrecte(){
+const ref=document.getElementById("choixGPS").value;
+const c=trouverColis(ref);
+
+if(!c)return alert("Choisis d'abord un colis.");
+if(!c.adresse)return alert("Aucune adresse à signaler.");
+
+if(!confirm("Signaler cette adresse comme incorrecte ?\n\n"+c.adresse))return;
+
+c.adresseStatut="Incorrecte — correction nécessaire";
+c.dateVerificationAdresse=new Date().toISOString();
+
+sauvegarder();
+afficherColis();
+
+document.getElementById("etatAdresse").innerHTML=
+"<span class='bad'>Adresse signalée incorrecte. Ne la considère pas comme vérifiée.</span>";
 }
 
 /* GPS */
 
 function lireGPS(texte){
 if(!texte)return null;
-let t=String(texte).normalize("NFKC").replace(/\u00a0/g," ").replace(/\u202f/g," ").replace(/[−–]/g,"-").trim();
+
+let t=String(texte)
+.normalize("NFKC")
+.replace(/\u00a0/g," ")
+.replace(/\u202f/g," ")
+.replace(/[−–]/g,"-")
+.trim();
+
 const m=t.match(/(-?\d{1,3}(?:[.,]\d+)?)\s*°?\s*([NS])\s*[,; ]+\s*(-?\d{1,3}(?:[.,]\d+)?)\s*°?\s*([EW])/i);
+
 let lat,lon;
+
 if(m){
-lat=Number(m[1].replace(",","."));lon=Number(m[3].replace(",","."));
+lat=Number(m[1].replace(",","."));
+lon=Number(m[3].replace(",","."));
+
 if(m[2].toUpperCase()==="S")lat=-Math.abs(lat);
 if(m[2].toUpperCase()==="N")lat=Math.abs(lat);
 if(m[4].toUpperCase()==="W")lon=-Math.abs(lon);
 if(m[4].toUpperCase()==="E")lon=Math.abs(lon);
 }else{
 const n=t.replace(/[°]/g," ").match(/-?\d{1,3}(?:[.,]\d+)?/g);
+
 if(!n||n.length<2)return null;
-lat=Number(n[0].replace(",","."));lon=Number(n[1].replace(",","."));
+
+lat=Number(n[0].replace(",","."));
+lon=Number(n[1].replace(",","."));
 }
+
 if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+
 return {lat,lon};
 }
 
 function previsualiserGPS(){
 const t=document.getElementById("gpsSaisi").value.trim();
 coordonneesEnAttente=lireGPS(t);
+
 const zone=document.getElementById("apercuGPS");
+
 if(!coordonneesEnAttente){
 zone.innerHTML="<span class='bad'>Coordonnées non reconnues.</span>";
 return;
 }
-zone.innerHTML="<span class='ok'>Coordonnées lues :</span><br>"+coordonneesEnAttente.lat.toFixed(6)+", "+coordonneesEnAttente.lon.toFixed(6);
+
+zone.innerHTML=
+"<span class='ok'>Coordonnées lues :</span><br>"+
+coordonneesEnAttente.lat.toFixed(6)+", "+
+coordonneesEnAttente.lon.toFixed(6);
 }
 
 function confirmerGPS(){
 const ref=document.getElementById("choixGPS").value;
 const c=trouverColis(ref);
+
 if(!c)return alert("Choisis un colis.");
+
 if(!coordonneesEnAttente)previsualiserGPS();
 if(!coordonneesEnAttente)return alert("Coordonnées invalides.");
+
 if(!confirm("Confirmer ce GPS pour "+ref+" ?"))return;
+
 c.gps={...coordonneesEnAttente};
 c.gpsConfirme=true;
 c.dateGPS=new Date().toISOString();
 c.statutGPS="Confirmé par l'utilisateur";
-sauvegarder();afficherColis();
-document.getElementById("apercuGPS").innerHTML="<span class='ok'>GPS enregistré pour "+echapper(ref)+"</span>";
+
+sauvegarder();
+afficherColis();
+
+document.getElementById("apercuGPS").innerHTML=
+"<span class='ok'>GPS enregistré pour "+echapper(ref)+"</span>";
+
 coordonneesEnAttente=null;
 }
 
 /* VIDÉO */
 
 document.getElementById("videoInput").addEventListener("change",e=>{
-const f=e.target.files[0];if(!f)return;
+const f=e.target.files[0];
+if(!f)return;
+
 const v=document.getElementById("videoPreview");
+
 if(videoURL)URL.revokeObjectURL(videoURL);
+
 videoURL=URL.createObjectURL(f);
-v.src=videoURL;v.classList.remove("hidden");v.load();
+v.src=videoURL;
+v.classList.remove("hidden");
+v.load();
+
 document.getElementById("etatOCR").textContent="Vidéo chargée : "+f.name;
 });
 
-/* OCR — RÉFÉRENCES */
+/* OCR — REFERENCES */
 
 function normaliserOCR(t){
 return String(t||"").toUpperCase().replace(/[\s\r\n\t]/g,"");
@@ -372,7 +584,7 @@ const propre=normaliserOCR(t).replace(/[72]B(?=032LGG)/g,"ZB");
 return [...new Set(propre.match(/ZB[A-Z0-9]{16}/g)||[])];
 }
 
-/* OCR — NETTOYAGE ET CLASSIFICATION */
+/* OCR — CLASSIFICATION */
 
 function nettoyerLigne(t){
 return String(t||"").replace(/\s+/g," ").trim();
@@ -384,6 +596,7 @@ return /\b(FIRST ATTEMPT|SECOND ATTEMPT|THIRD ATTEMPT|HOME DELIVERY|DELIVERY ROU
 
 function extraireStatut(t){
 const s=t.toUpperCase();
+
 if(/INCIDENCE|INCIDENT/.test(s))return "Incident";
 if(/SECOND ATTEMPT/.test(s))return "Second Attempt";
 if(/THIRD ATTEMPT/.test(s))return "Troisième tentative";
@@ -393,6 +606,7 @@ if(/FAILED|ECHOUER/.test(s))return "Échoué";
 if(/DELIVERED|SUCCESS/.test(s))return "Réussi";
 if(/HOME DELIVERY|LIVRAISON/.test(s))return "Livraison";
 if(/ASSIGNE/.test(s))return "Assigné";
+
 return "";
 }
 
@@ -400,6 +614,7 @@ function extraireTelephone(lignes){
 for(const ligne of lignes){
 const t=nettoyerLigne(ligne);
 const m=t.match(/(?:\+32|0032|0)\s*[\d\s./-]{8,}/);
+
 if(m){
 const chiffres=m[0].replace(/\D/g,"");
 if(chiffres.length>=9&&chiffres.length<=12)return m[0].trim();
@@ -410,9 +625,11 @@ return "";
 
 function estLigneRue(t){
 if(!t||t.length<4)return false;
+
 if(/\b\d{1,4}[A-Za-z]?\b/.test(t)&&/[A-Za-zÀ-ÿ]/.test(t)&&!/\b\d{4}\b/.test(t)){
 return !estStatutOuTexteTechnique(t);
 }
+
 return false;
 }
 
@@ -425,21 +642,29 @@ const propres=lignes.map(nettoyerLigne).filter(Boolean);
 let rueIndex=-1,villeIndex=-1;
 
 for(let i=0;i<propres.length;i++){
-if(estLigneRue(propres[i])){rueIndex=i;break;}
+if(estLigneRue(propres[i])){
+rueIndex=i;
+break;
+}
 }
 
 for(let i=0;i<propres.length;i++){
-if(estLigneVilleCode(propres[i])){villeIndex=i;break;}
+if(estLigneVilleCode(propres[i])){
+villeIndex=i;
+break;
+}
 }
 
 if(rueIndex>=0&&villeIndex>=0){
 const rue=propres[rueIndex];
 const ville=propres[villeIndex];
+
 if(rue!==ville)return rue+", "+ville;
 }
 
 if(villeIndex>=0){
 const ligne=propres[villeIndex];
+
 if(/\b\d{4}\b/.test(ligne)&&/\b[A-Za-zÀ-ÿ]{3,}/.test(ligne)){
 return ligne;
 }
@@ -453,6 +678,7 @@ const exclus=/\b(FIRST|SECOND|THIRD|ATTEMPT|HOME|DELIVERY|ROUTE|SORTIE|INCIDENT|
 
 for(const ligne of lignes){
 const t=nettoyerLigne(ligne);
+
 if(!t||t===adresse)continue;
 if(telephone&&t.includes(telephone))continue;
 if(exclus.test(t))continue;
@@ -461,12 +687,14 @@ if(/ZB[A-Z0-9]{10,}/i.test(t))continue;
 if(/^[+\d\s()./-]+$/.test(t))continue;
 if(t.length<6||t.length>55)continue;
 if(!/[A-Za-zÀ-ÿ]{2,}\s+[A-Za-zÀ-ÿ]{2,}/.test(t))continue;
+
 return t.replace(/^[&©®]+\s*/,"").trim();
 }
+
 return "";
 }
 
-/* GROUPER LES LIGNES PAR RÉFÉRENCE */
+/* GROUPER LES LIGNES PAR REFERENCE */
 
 function traiterImageOCR(data){
 const lignes=(data.lines||[])
@@ -474,14 +702,17 @@ const lignes=(data.lines||[])
 .sort((a,b)=>a.bbox.y0-b.bbox.y0);
 
 const ancres=[];
+
 lignes.forEach(l=>{
 referencesDansTexte(l.text).forEach(ref=>{
 ancres.push({reference:corrigerReferenceOCR(ref),bbox:l.bbox});
 });
 });
+
 if(!ancres.length)return [];
 
 ancres.sort((a,b)=>a.bbox.y0-b.bbox.y0);
+
 const resultats=[];
 
 ancres.forEach((ancre,i)=>{
@@ -524,9 +755,17 @@ let c=trouverColis(resultat.reference);
 
 if(!c){
 c={
-reference:resultat.reference,nom:"",adresse:"",telephone:"",
-statut:"À vérifier",gps:null,gpsConfirme:false,
-sequence:null,ocrTrouve:false,ocrChamps:{}
+reference:resultat.reference,
+nom:"",
+adresse:"",
+telephone:"",
+statut:"À vérifier",
+gps:null,
+gpsConfirme:false,
+adresseStatut:"Non vérifiée",
+sequence:null,
+ocrTrouve:false,
+ocrChamps:{}
 };
 colis.push(c);
 }
@@ -540,13 +779,16 @@ const valeur=nettoyerLigne(resultat.champs[cle]);
 if(!valeur)return;
 
 const ancien=c.ocrChamps[cle];
+
 if(!ancien){
 c.ocrChamps[cle]={valeur,occurrences:1};
 }else if(ancien.valeur===valeur){
 ancien.occurrences=(ancien.occurrences||1)+1;
 }else{
 ancien.autres=ancien.autres||[];
+
 const existant=ancien.autres.find(x=>x.valeur===valeur);
+
 if(existant)existant.occurrences++;
 else ancien.autres.push({valeur,occurrences:1});
 }
@@ -555,22 +797,29 @@ else ancien.autres.push({valeur,occurrences:1});
 sauvegarder();
 }
 
-/* RÉSULTATS OCR */
+/* AFFICHAGE DES RESULTATS OCR */
 
 function afficherResultatsOCR(){
 const zone=document.getElementById("resultatsOCR");
 const trouves=colis.filter(c=>c.ocrTrouve);
-if(!trouves.length){zone.textContent="Aucune référence détectée.";return;}
+
+if(!trouves.length){
+zone.textContent="Aucune référence détectée.";
+return;
+}
 
 zone.innerHTML=trouves.map(c=>{
 const champs=c.ocrChamps||{};
 
 function proposition(cle,label){
 const p=champs[cle];
+
 if(!p||!p.valeur)return "";
+
 const autres=(p.autres||[]).map(x=>
 `<p class="warn">Autre lecture : ${echapper(typeof x==="string"?x:x.valeur)}</p>`
 ).join("");
+
 return `<p><b>${label} :</b> ${echapper(p.valeur)} <span class="small">(${p.occurrences||1} lecture(s))</span></p>${autres}`;
 }
 
@@ -588,6 +837,7 @@ ${proposition("statut","Statut détecté")}
 function proposerApplicationOCR(ref){
 const c=trouverColis(ref);
 if(!c)return;
+
 const ch=c.ocrChamps||{};
 
 const nom=ch.nom?.valeur||"";
@@ -603,21 +853,29 @@ const choix=confirm(
 "\nStatut : "+(statut||"Non détecté")+
 "\n\nAppliquer les propositions ?"
 );
+
 if(!choix)return;
 
-// Ne remplace pas une donnée existante sans confirmation supplémentaire.
 if(nom){
 if(!c.nom)c.nom=nom;
 else if(c.nom!==nom&&confirm("Remplacer le nom déjà enregistré (« "+c.nom+" ») par « "+nom+" » ?"))c.nom=nom;
 }
+
 if(tel){
 if(!c.telephone)c.telephone=tel;
 else if(c.telephone!==tel&&confirm("Remplacer le téléphone déjà enregistré ?"))c.telephone=tel;
 }
+
 if(adresse){
-if(!c.adresse)c.adresse=adresse;
-else if(c.adresse!==adresse&&confirm("Remplacer l'adresse déjà enregistrée ?"))c.adresse=adresse;
+if(!c.adresse){
+c.adresse=adresse;
+c.adresseStatut="Non vérifiée";
+}else if(c.adresse!==adresse&&confirm("Remplacer l'adresse déjà enregistrée ?")){
+c.adresse=adresse;
+c.adresseStatut="Non vérifiée";
 }
+}
+
 if(statut&&(!c.statut||c.statut==="À vérifier"))c.statut=statut;
 
 sauvegarder();
@@ -625,9 +883,11 @@ afficherColis();
 afficherResultatsOCR();
 }
 
-/* ANALYSE VIDÉO */
+/* ANALYSE VIDEO */
 
-function attendre(ms){return new Promise(r=>setTimeout(r,ms));}
+function attendre(ms){
+return new Promise(r=>setTimeout(r,ms));
+}
 
 async function analyserVideo(){
 const video=document.getElementById("videoPreview");
@@ -647,16 +907,23 @@ const canvas=document.createElement("canvas");
 const ctx=canvas.getContext("2d",{willReadFrequently:true});
 
 try{
-if(workerOCR){try{await workerOCR.terminate();}catch(e){}}
+if(workerOCR){
+try{await workerOCR.terminate();}catch(e){}
+}
+
 workerOCR=await Tesseract.createWorker("fra+eng");
 
 const largeur=1200;
 const ratio=video.videoHeight/video.videoWidth||0.5625;
+
 canvas.width=largeur;
 canvas.height=Math.round(largeur*ratio);
 
 const duree=video.duration;
-if(!Number.isFinite(duree)||duree<=0)throw new Error("Durée vidéo impossible à lire.");
+
+if(!Number.isFinite(duree)||duree<=0){
+throw new Error("Durée vidéo impossible à lire.");
+}
 
 const intervalle=0.75;
 const nombre=Math.min(150,Math.ceil(duree/intervalle));
@@ -664,16 +931,25 @@ const refs=new Set();
 
 for(let i=0;i<nombre;i++){
 const temps=Math.min(i*intervalle,Math.max(0,duree-0.1));
+
 video.currentTime=temps;
 
 await new Promise(resolve=>{
 let fini=false;
-const terminer=()=>{if(!fini){fini=true;resolve();}};
+
+const terminer=()=>{
+if(!fini){
+fini=true;
+resolve();
+}
+};
+
 video.addEventListener("seeked",terminer,{once:true});
 setTimeout(terminer,3000);
 });
 
 ctx.drawImage(video,0,0,canvas.width,canvas.height);
+
 const resultat=await workerOCR.recognize(canvas);
 const data=resultat.data;
 
@@ -686,11 +962,14 @@ refs.add(f.reference);
 
 progress.value=Math.round((i+1)/nombre*100);
 etat.textContent="Analyse "+(i+1)+"/"+nombre+" — "+refs.size+" référence(s).";
+
 await attendre(10);
 }
 
 localStorage.setItem(CLE_OCR,dernierTexteOCR);
+
 etat.innerHTML="<span class='ok'>Analyse terminée : "+refs.size+" référence(s) détectée(s).</span>";
+
 afficherResultatsOCR();
 afficherColis();
 
@@ -705,14 +984,26 @@ bouton.disabled=false;
 /* SCANNER QR */
 
 async function ouvrirScanner(){
-if(typeof Html5Qrcode==="undefined")return alert("Lecteur QR indisponible.");
+if(typeof Html5Qrcode==="undefined"){
+return alert("Lecteur QR indisponible.");
+}
+
 document.getElementById("lecteurQR").classList.remove("hidden");
+
 if(scannerQR)return;
 
 scannerQR=new Html5Qrcode("lecteurQR");
+
 try{
-await scannerQR.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:180}},traiterQR,()=>{});
+await scannerQR.start(
+{facingMode:"environment"},
+{fps:10,qrbox:{width:250,height:180}},
+traiterQR,
+()=>{}
+);
+
 document.getElementById("etatQR").textContent="Caméra ouverte. Scanne une étiquette.";
+
 }catch(e){
 scannerQR=null;
 document.getElementById("etatQR").textContent="Impossible d'ouvrir la caméra. Vérifie l'autorisation caméra.";
@@ -721,9 +1012,13 @@ document.getElementById("etatQR").textContent="Impossible d'ouvrir la caméra. V
 
 async function fermerScanner(){
 if(scannerQR){
-try{await scannerQR.stop();await scannerQR.clear();}catch(e){}
+try{
+await scannerQR.stop();
+await scannerQR.clear();
+}catch(e){}
 scannerQR=null;
 }
+
 document.getElementById("lecteurQR").classList.add("hidden");
 document.getElementById("etatQR").textContent="Scanner fermé.";
 }
@@ -732,7 +1027,12 @@ function traiterQR(texte){
 const brut=String(texte||"").trim();
 const refs=referencesDansTexte(brut);
 const c=refs.length?trouverColis(corrigerReferenceOCR(refs[0])):null;
-if(c){attribuerNumeroSequence(c,brut);return;}
+
+if(c){
+attribuerNumeroSequence(c,brut);
+return;
+}
+
 afficherChoixManuelQR(brut);
 }
 
@@ -741,15 +1041,20 @@ if(c.sequence){
 document.getElementById("etatQR").textContent="Déjà numéroté : N° "+c.sequence;
 return;
 }
+
 c.sequence=Math.max(0,...colis.map(x=>Number(x.sequence)||0))+1;
 c.contenuQR=contenu;
+
 sauvegarder();
 afficherColis();
-document.getElementById("etatQR").innerHTML="<span class='ok'>"+echapper(c.reference)+" — numéro CANIAO BOT : N° "+c.sequence+"</span>";
+
+document.getElementById("etatQR").innerHTML=
+"<span class='ok'>"+echapper(c.reference)+" — numéro CANIAO BOT : N° "+c.sequence+"</span>";
 }
 
 function afficherChoixManuelQR(contenu){
 window.contenuQRTemporaire=contenu;
+
 document.getElementById("correspondanceQR").innerHTML=`
 <div class="status">
 <p class="warn">Référence Cainiao non reconnue dans le QR.</p>
@@ -765,7 +1070,9 @@ ${colis.map(c=>`<option value="${echapper(c.reference)}">${echapper(c.reference)
 
 function validerCorrespondanceQR(){
 const c=trouverColis(document.getElementById("choixManuelQR").value);
+
 if(!c)return alert("Choisis un colis.");
+
 attribuerNumeroSequence(c,window.contenuQRTemporaire||"");
 document.getElementById("correspondanceQR").innerHTML="";
 }
@@ -776,25 +1083,59 @@ function telecharger(nom,contenu,type){
 const blob=new Blob([contenu],{type});
 const url=URL.createObjectURL(blob);
 const a=document.createElement("a");
-a.href=url;a.download=nom;a.click();
+
+a.href=url;
+a.download=nom;
+a.click();
+
 setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 function exporterDonnees(){
-telecharger("caniao-tournee.json",JSON.stringify({dateExport:new Date().toISOString(),colis},null,2),"application/json");
+telecharger(
+"caniao-tournee.json",
+JSON.stringify({dateExport:new Date().toISOString(),colis},null,2),
+"application/json"
+);
 }
 
 function exporterCSV(){
-const lignes=[["Reference Cainiao","Numero CANIAO BOT","Nom","Adresse","Telephone","Statut","GPS","GPS confirme"]];
+const lignes=[[
+"Reference Cainiao",
+"Numero CANIAO BOT",
+"Nom",
+"Adresse",
+"Verification adresse",
+"Telephone",
+"Statut",
+"GPS",
+"GPS confirme"
+]];
+
 colis.forEach(c=>lignes.push([
-c.reference,c.sequence||"",c.nom||"",c.adresse||"",c.telephone||"",c.statut||"",
-c.gps?c.gps.lat+","+c.gps.lon:"",c.gpsConfirme?"Oui":"Non"
+c.reference,
+c.sequence||"",
+c.nom||"",
+c.adresse||"",
+c.adresseStatut||"Non vérifiée",
+c.telephone||"",
+c.statut||"",
+c.gps?c.gps.lat+","+c.gps.lon:"",
+c.gpsConfirme?"Oui":"Non"
 ]));
-const csv=lignes.map(l=>l.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n");
-telecharger("caniao-tournee.csv","\uFEFF"+csv,"text/csv;charset=utf-8");
+
+const csv=lignes.map(l=>
+l.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")
+).join("\n");
+
+telecharger(
+"caniao-tournee.csv",
+"\uFEFF"+csv,
+"text/csv;charset=utf-8"
+);
 }
 
-/* DÉMARRAGE */
+/* DEMARRAGE */
 
 charger();
 

@@ -1,289 +1,235 @@
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CANIAO BOT</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
-*{box-sizing:border-box}
-body{margin:0;padding:18px;background:#101522;color:white;font-family:Arial,sans-serif}
-h1{color:#55d6a5;text-align:center}
-.card{background:#1d2738;padding:16px;border-radius:14px;margin:15px 0}
-button{display:block;width:100%;padding:14px;margin-top:10px;border:0;border-radius:10px;background:#55d6a5;color:#101522;font-weight:bold;font-size:16px}
-button:disabled{opacity:.5}
-input,select{width:100%;padding:12px;margin:7px 0;border-radius:8px;border:0}
-video{width:100%;margin-top:12px;border-radius:10px}
-.small{color:#b8c2d1;font-size:13px}
-.parcel{background:#29364b;padding:12px;border-radius:9px;margin:8px 0;overflow-wrap:anywhere}
-#ocrText{white-space:pre-wrap;overflow-wrap:anywhere;background:#111a29;padding:12px;border-radius:8px;min-height:60px}
-.success{color:#55d6a5}
-.warning{color:#ffbd59}
+body {
+  margin: 0;
+  padding: 18px;
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+h1 { text-align:center; color:#39d6a0; }
+.card {
+  background:#1d2b40;
+  padding:16px;
+  margin:14px 0;
+  border-radius:14px;
+}
+button,input {
+  width:100%;
+  box-sizing:border-box;
+  padding:13px;
+  margin-top:10px;
+  border:0;
+  border-radius:9px;
+}
+button {
+  background:#39d6a0;
+  font-size:16px;
+  font-weight:bold;
+}
+video { width:100%; margin-top:12px; border-radius:10px; }
+.item {
+  background:#263b52;
+  padding:10px;
+  margin:7px 0;
+  border-radius:8px;
+  overflow-wrap:anywhere;
+}
+small { color:#b9c9d8; }
 </style>
 </head>
 <body>
 
-<h1>🚚 CANIAO BOT</h1>
-<p style="text-align:center">Ton assistant de tournée</p>
+<h1>CANIAO BOT 🤖</h1>
+<p style="text-align:center">Assistant intelligent de tournée</p>
 
 <div class="card">
-<h2>🎥 Importer la vidéo LDS EPOD</h2>
-<p class="small">Enregistre ton écran pendant que tu fais défiler les colis dans LDS EPOD.</p>
-<input id="videoFile" type="file" accept="video/*">
-<video id="preview" controls playsinline hidden></video>
-<p id="videoStatus" class="small">Aucune vidéo sélectionnée.</p>
-<button id="analyzeBtn" disabled>🔎 Analyser la vidéo</button>
-<p id="progress" class="small"></p>
+<h3>1. Importer l'enregistrement LDS EPOD</h3>
+<input type="file" id="file" accept="video/*">
+<video id="video" controls playsinline></video>
+<button id="start">Analyser toute la vidéo</button>
+<p id="status">En attente de vidéo.</p>
 </div>
 
 <div class="card">
-<h2>📦 Numéros Cainiao reconnus</h2>
-<p class="small">Références de cette tournée : 8 colis.</p>
-<div id="recognized"></div>
+<h3>2. Résultat de la tournée</h3>
+<h2 id="count">0 colis détectés</h2>
+<p id="capacity">Capacité prévue : 200 colis</p>
+<div id="numbers"></div>
 </div>
 
 <div class="card">
-<h2>📝 Texte détecté dans la vidéo</h2>
-<div id="ocrText">En attente d'une analyse.</div>
+<h3>3. Texte OCR</h3>
+<div id="ocr">Aucune analyse.</div>
 </div>
-
-<div class="card">
-<h2>📦 Mes colis</h2>
-<input id="number" placeholder="Numéro du colis Cainiao">
-<input id="address" placeholder="Adresse complète">
-<select id="status">
-<option value="ok">Adresse à vérifier</option>
-<option value="gps">GPS suspect</option>
-<option value="incomplete">Adresse incomplète</option>
-</select>
-<button id="addBtn">Ajouter le colis</button>
-<div id="parcels"></div>
-</div>
-
-<div class="card">
-<h2>📍 Arrivée de tournée</h2>
-<p>2 rue Jules Van Dendriessche, Tourcoing</p>
-<p class="small">CANIAO BOT conseille, toi tu décides.</p>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
 <script>
-const parcelReferences = [
-"ZB032LGG0006199939",
-"ZB032LGG0006187387",
-"ZB032LGG0006202311",
-"ZB032LGG0006193085",
-"ZB032LGG0006202550",
-"ZB032LGG0006198779",
-"ZB032LGG0006200631",
-"ZB032LGG0006200611"
-];
+const video = document.getElementById("video");
+const fileInput = document.getElementById("file");
+const statusBox = document.getElementById("status");
+const numbersBox = document.getElementById("numbers");
+const ocrBox = document.getElementById("ocr");
 
-let parcels = JSON.parse(localStorage.getItem("caniaoParcels") || "[]");
-let selectedVideo = null;
-let recognized = [];
+const detected = new Set();
+const MAX_PARCELS = 200;
 
-const videoInput = document.getElementById("videoFile");
-const preview = document.getElementById("preview");
-const analyzeBtn = document.getElementById("analyzeBtn");
-
-function save(){
- localStorage.setItem("caniaoParcels",JSON.stringify(parcels));
- render();
-}
-
-function addParcel(){
- const number=document.getElementById("number").value.trim().toUpperCase();
- const address=document.getElementById("address").value.trim();
- const status=document.getElementById("status").value;
-
- if(!number || !address){
-  alert("Ajoute le numéro et l'adresse.");
-  return;
- }
-
- parcels.push({number,address,status});
- document.getElementById("number").value="";
- document.getElementById("address").value="";
- save();
-}
-
-function render(){
- const area=document.getElementById("parcels");
- area.innerHTML="";
-
- parcels.forEach(p=>{
-  const div=document.createElement("div");
-  div.className="parcel";
-  const label=p.status==="incomplete"?"⚠️ Adresse incomplète":
-              p.status==="gps"?"📍 GPS suspect":"À vérifier";
-  div.textContent=p.number+" — "+p.address+" — "+label;
-  area.appendChild(div);
- });
-}
-
-function renderRecognized(){
- const area=document.getElementById("recognized");
- area.innerHTML="";
-
- if(!recognized.length){
-  area.textContent="Aucun numéro reconnu pour le moment.";
-  return;
- }
-
- recognized.forEach(ref=>{
-  const div=document.createElement("div");
-  div.className="parcel";
-  div.innerHTML="<span class='success'>✓ Référence retrouvée</span><br>"+ref;
-  area.appendChild(div);
- });
-}
-
-function findParcelReferences(text){
- const found=[];
- const detected=text.match(/[Z7]B032LGG\d{10}/gi)||[];
-
- detected.forEach(raw=>{
-  const normalized=raw.toUpperCase().replace(/^7/,"Z");
-  const suffix=normalized.slice(-7);
-
-  const match=parcelReferences.find(ref=>ref.slice(-7)===suffix);
-
-  if(match && !found.includes(match)){
-   found.push(match);
-  }
- });
-
- return found;
-}
-
-videoInput.addEventListener("change",function(){
- const file=this.files[0];
- if(!file)return;
-
- selectedVideo=file;
- preview.src=URL.createObjectURL(file);
- preview.hidden=false;
- analyzeBtn.disabled=false;
-
- document.getElementById("videoStatus").textContent=
- "Vidéo sélectionnée : "+file.name;
-
- document.getElementById("ocrText").textContent="Prête à être analysée.";
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  video.src = URL.createObjectURL(file);
+  statusBox.textContent = "Vidéo chargée. Prêt à analyser.";
 });
 
-function waitForSeek(video){
- return new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>reject(new Error("Lecture vidéo trop lente.")),10000);
-  video.addEventListener("seeked",()=>{
-   clearTimeout(timeout);
-   resolve();
-  },{once:true});
- });
+function normalize(text) {
+  return text.toUpperCase()
+    .replace(/[ＯО]/g,"0")
+    .replace(/[Ｉ|]/g,"1")
+    .replace(/[\s\-_.:]/g,"");
 }
 
-async function analyzeVideo(){
- if(!selectedVideo)return;
+function extractNumbers(text) {
+  const clean = normalize(text);
 
- if(!window.Tesseract){
-  alert("Le moteur OCR n'a pas chargé. Vérifie ta connexion Internet.");
-  return;
- }
+  // Format Cainiao observé : ZB + code + chiffres.
+  // Les premiers caractères sont tolérants aux erreurs OCR.
+  const regex = /[Z7][B8]032LGG[0-9OQIL]{7,12}/g;
+  const matches = clean.match(regex) || [];
 
- analyzeBtn.disabled=true;
+  matches.forEach(raw => {
+    let value = raw
+      .replace(/^7B/,"ZB")
+      .replace(/^ZB832/,"ZB032")
+      .replace(/[OQ]/g,"0")
+      .replace(/[IL|]/g,"1");
 
- const output=document.getElementById("ocrText");
- const progress=document.getElementById("progress");
-
- output.textContent="";
- progress.textContent="Préparation de la lecture...";
-
- let worker=null;
- let results=[];
- let canvas=document.createElement("canvas");
- let ctx=canvas.getContext("2d");
-
- recognized=[];
-
- try{
-  await new Promise((resolve,reject)=>{
-   if(preview.readyState>=1 && preview.duration){
-    resolve();
-   }else{
-    preview.addEventListener("loadedmetadata",resolve,{once:true});
-    preview.addEventListener("error",()=>reject(new Error("Vidéo illisible.")),{once:true});
-   }
+    if (/^ZB032LGG\d{7,12}$/.test(value)) {
+      if (detected.size < MAX_PARCELS) {
+        detected.add(value);
+      }
+    }
   });
 
-  if(!Number.isFinite(preview.duration)||preview.duration<=0){
-   throw new Error("Durée de vidéo impossible à lire.");
-  }
-
-  canvas.width=preview.videoWidth;
-  canvas.height=preview.videoHeight;
-
-  if(!canvas.width||!canvas.height){
-   throw new Error("Dimensions vidéo introuvables.");
-  }
-
-  worker=await Tesseract.createWorker("fra");
-
-  const interval=2;
-  const total=Math.ceil(preview.duration/interval);
-
-  for(let i=0;i<total;i++){
-   const time=Math.min(i*interval,Math.max(0,preview.duration-0.1));
-
-   preview.currentTime=time;
-   await waitForSeek(preview);
-
-   ctx.drawImage(preview,0,0,canvas.width,canvas.height);
-
-   const result=await worker.recognize(canvas);
-   const text=result.data.text.trim();
-
-   if(text){
-    results.push("Image à "+Math.floor(time)+" secondes :\n"+text);
-
-    const matches=findParcelReferences(text);
-    matches.forEach(ref=>{
-     if(!recognized.includes(ref)){
-      recognized.push(ref);
-     }
-    });
-   }
-
-   renderRecognized();
-
-   progress.textContent=
-    "Analyse : "+(i+1)+" / "+total+" images — "+
-    recognized.length+" références retrouvées";
-
-   output.textContent=results.join("\n\n--------------------\n\n");
-  }
-
-  if(!results.length){
-   output.textContent="Aucun texte détecté.";
-  }
-
-  progress.textContent=
-   "Analyse terminée : "+recognized.length+" références retrouvées.";
-
- }catch(error){
-  progress.textContent="Erreur pendant l'analyse.";
-  output.textContent="Erreur : "+error.message;
- }finally{
-  if(worker)await worker.terminate();
-  analyzeBtn.disabled=false;
- }
+  render();
 }
 
-document.getElementById("addBtn").addEventListener("click",addParcel);
-analyzeBtn.addEventListener("click",analyzeVideo);
+function render() {
+  numbersBox.innerHTML = "";
+
+  [...detected].sort().forEach((number, index) => {
+    const div = document.createElement("div");
+    div.className = "item";
+    div.textContent = "✓ Colis " + (index + 1) + " : " + number;
+    numbersBox.appendChild(div);
+  });
+
+  document.getElementById("count").textContent =
+    detected.size + " colis détectés";
+
+  document.getElementById("capacity").textContent =
+    detected.size >= MAX_PARCELS
+    ? "Capacité de 200 atteinte. Vérifie s'il reste des colis."
+    : "Capacité prévue : 200 colis";
+}
+
+function waitForSeek(time) {
+  return new Promise((resolve, reject) => {
+    const onSeeked = () => {
+      cleanup();
+      resolve();
+    };
+    const cleanup = () => {
+      video.removeEventListener("seeked", onSeeked);
+      clearTimeout(timer);
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, 3000);
+
+    video.addEventListener("seeked", onSeeked);
+    video.currentTime = time;
+  });
+}
+
+async function analyze() {
+  if (!video.src || !video.duration) {
+    statusBox.textContent = "Importe une vidéo d'abord.";
+    return;
+  }
+
+  if (!window.Tesseract) {
+    statusBox.textContent = "Moteur OCR indisponible. Vérifie Internet.";
+    return;
+  }
+
+  document.getElementById("start").disabled = true;
+  detected.clear();
+  render();
+
+  let worker;
+
+  try {
+    statusBox.textContent = "Chargement du moteur OCR...";
+    worker = await Tesseract.createWorker("eng");
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    canvas.width = 1800;
+    canvas.height = 1200;
+
+    let fullText = "";
+    const duration = video.duration;
+
+    // Une image toutes les 0,75 seconde.
+    for (let time = 0; time < duration; time += 0.75) {
+      statusBox.textContent =
+        "Analyse : " + Math.floor(time) + " / " +
+        Math.floor(duration) + " secondes\n" +
+        detected.size + " colis détectés sur 200 possibles.";
+
+      await waitForSeek(Math.min(time, duration - 0.05));
+
+      const ratio = Math.min(
+        canvas.width / video.videoWidth,
+        canvas.height / video.videoHeight
+      );
+
+      const w = video.videoWidth * ratio;
+      const h = video.videoHeight * ratio;
+
+      ctx.fillStyle = "white";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(video,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+
+      const result = await worker.recognize(canvas);
+      fullText += "\n" + result.data.text;
+
+      extractNumbers(result.data.text);
+      ocrBox.textContent = fullText.slice(-10000);
+    }
+
+    statusBox.textContent =
+      "Analyse terminée : " + detected.size +
+      " colis uniques détectés.";
+
+  } catch (error) {
+    statusBox.textContent = "Erreur : " + error.message;
+  } finally {
+    if (worker) await worker.terminate();
+    document.getElementById("start").disabled = false;
+  }
+}
+
+document.getElementById("start").addEventListener("click", analyze);
 
 render();
-renderRecognized();
 </script>
-
 </body>
 </html>

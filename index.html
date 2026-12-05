@@ -7,7 +7,7 @@
 <title>CANIAO BOT</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:16px;background:#101827;color:white;font-family:Arial,sans-serif}
+body{margin:0;padding:15px;background:#101827;color:white;font-family:Arial,sans-serif}
 h1{text-align:center;color:#55d6a5}
 .panel,.card{background:#1d293b;padding:15px;border-radius:12px;margin:12px 0}
 .card{background:#29384e}
@@ -24,7 +24,7 @@ button{background:#55d6a5;color:#10251e;font-weight:bold}
 <body>
 
 <h1>CANIAO BOT</h1>
-<p style="text-align:center">Assistant intelligent de tournée Cainiao</p>
+<p style="text-align:center">Assistant de tournée Cainiao</p>
 
 <div class="panel">
 <h2>Mes colis</h2>
@@ -33,8 +33,8 @@ button{background:#55d6a5;color:#10251e;font-weight:bold}
 </div>
 
 <div class="panel">
-<h2>Enregistrer un GPS</h2>
-<label>Colis concerné</label>
+<h2>Enregistrer une position GPS</h2>
+<label>Choisir le colis</label>
 <select id="choixColis"></select>
 <label>Coordonnées Apple Plans</label>
 <input id="gpsSaisi" placeholder="51,18867° N, 3,14411° E">
@@ -51,11 +51,8 @@ button{background:#55d6a5;color:#10251e;font-weight:bold}
 </div>
 
 <div class="panel">
-<h2>Sauvegarder mes données</h2>
+<h2>Sauvegarde</h2>
 <button class="secondary" onclick="exporter()">Exporter mes colis</button>
-<label class="small">Restaurer une sauvegarde JSON</label>
-<input type="file" id="importFichier" accept=".json,application/json">
-<button class="secondary" onclick="importer()">Restaurer</button>
 </div>
 
 <script>
@@ -87,17 +84,13 @@ function charger(){
   }catch(e){ancien=[];}
 
   colis=fichesInitiales.map(base=>{
-    const precedent=ancien.find(c=>
-      (c.reference||c.numero)===base.reference
-    );
+    const precedent=ancien.find(c=>(c.reference||c.numero)===base.reference);
     return precedent?{...base,...precedent,reference:base.reference}:{...base};
   });
 
   ancien.forEach(c=>{
     const ref=c.reference||c.numero;
-    if(ref&&!colis.some(x=>x.reference===ref)){
-      colis.push({...c,reference:ref});
-    }
+    if(ref&&!colis.some(x=>x.reference===ref))colis.push({...c,reference:ref});
   });
 
   sauvegarder();
@@ -107,15 +100,18 @@ function sauvegarder(){
   localStorage.setItem(CLE,JSON.stringify(colis));
 }
 
-function escapeHTML(s){
+function echapper(s){
   return String(s??"").replace(/[&<>"']/g,c=>({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   }[c]));
 }
 
+/* FICHE PRINCIPALE ACTUALISÉE */
 function afficherColis(){
   const liste=document.getElementById("liste");
   const select=document.getElementById("choixColis");
+  const ancienneSelection=select.value;
+
   liste.innerHTML="";
   select.innerHTML="";
 
@@ -125,38 +121,43 @@ function afficherColis(){
     option.textContent=c.reference;
     select.appendChild(option);
 
-    const gps=c.gpsConfirme
-      ?'<span class="good">Position GPS enregistrée et confirmée</span>'
-      :'<span class="small">GPS non confirmé</span>';
+    const gpsHTML=c.gpsConfirme
+      ? '<span class="good">GPS confirmé ✓</span>'
+      : '<span class="warning">GPS à vérifier</span>';
 
     const div=document.createElement("div");
     div.className="card";
     div.innerHTML=`
-      <b>${escapeHTML(c.reference)}</b><br>
-      ${escapeHTML(c.nom||"Nom à récupérer")}<br>
-      ${escapeHTML(c.adresse||"Adresse à récupérer")}<br>
-      <span class="small">${escapeHTML(c.telephone||"")}</span><br><br>
-      Adresse : <span class="warning">${escapeHTML(c.statut||"À vérifier")}</span><br>
-      GPS : ${gps}
-      ${c.gps?`<p class="small">${c.gps.latitude}, ${c.gps.longitude}</p>`:""}
-      ${c.proposition?`<p class="small">Proposition LDS à vérifier : ${escapeHTML(c.proposition)}</p>`:""}
+      <b>${echapper(c.reference)}</b><br>
+      ${echapper(c.nom||"Nom à récupérer")}<br>
+      ${echapper(c.adresse||"Adresse à récupérer")}<br>
+      <span class="small">${echapper(c.telephone||"")}</span><br><br>
+      Adresse : <span class="warning">${echapper(c.statut||"À vérifier")}</span><br>
+      GPS : ${gpsHTML}
+      ${c.gps?`<p class="small">Latitude : ${c.gps.latitude}<br>Longitude : ${c.gps.longitude}</p>`:""}
+      ${c.proposition?`<p class="small">Proposition LDS : ${echapper(c.proposition)}</p>`:""}
     `;
     liste.appendChild(div);
   });
+
+  if(ancienneSelection!=="" && colis[Number(ancienneSelection)]){
+    select.value=ancienneSelection;
+  }
 
   document.getElementById("compteur").textContent=
     colis.length+" colis enregistrés";
 }
 
+/* LECTURE DES COORDONNÉES */
 function lireGPS(){
   const texte=document.getElementById("gpsSaisi").value.trim();
   const resultat=document.getElementById("resultatGPS");
 
   let lat=null,lon=null;
 
-  // Format : 51,18867° N, 3,14411° E
+  // Format complet : 51,18867° N, 3,14411° E
   const cardinal=texte.match(
-    /^\s*(-?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([NS])\s*[,; ]+\s*(-?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([EW])\s*$/i
+    /^\s*([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([NS])\s*[,;]\s*([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([EW])\s*$/i
   );
 
   if(cardinal){
@@ -165,13 +166,14 @@ function lireGPS(){
 
     if(cardinal[3].toUpperCase()==="S")lat=-Math.abs(lat);
     if(cardinal[3].toUpperCase()==="N")lat=Math.abs(lat);
-    if(cardinal[6].toUpperCase()==="W")lon=-Math.abs(lon);
-    if(cardinal[6].toUpperCase()==="E")lon=Math.abs(lon);
+    if(cardinal[7].toUpperCase()==="W")lon=-Math.abs(lon);
+    if(cardinal[7].toUpperCase()==="E")lon=Math.abs(lon);
   }else{
-    // Format : 51.18867, 3.14411
+    // Format standard : 51.18867, 3.14411
     const simple=texte.match(
-      /^\s*(-?\d{1,3}(?:[.,]\d+)?)\s*[,;]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/
+      /^\s*([+-]?\d{1,3}(?:[.,]\d+)?)\s*[,;]\s*([+-]?\d{1,3}(?:[.,]\d+)?)\s*$/
     );
+
     if(simple){
       lat=Number(simple[1].replace(",","."));
       lon=Number(simple[2].replace(",","."));
@@ -181,42 +183,53 @@ function lireGPS(){
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||
      Math.abs(lat)>90||Math.abs(lon)>180){
     coordonneesLues=null;
-    resultat.innerHTML='<span class="bad">GPS non reconnu. Vérifie le format.</span>';
+    resultat.innerHTML='<span class="bad">Coordonnées non reconnues.</span>';
     return;
   }
 
   coordonneesLues={latitude:lat,longitude:lon};
+
   resultat.innerHTML=
-    '<span class="good">GPS reconnu : '+lat.toFixed(5)+
-    ', '+lon.toFixed(5)+'</span>';
+    '<span class="good">Coordonnées reconnues : '+
+    lat.toFixed(5)+", "+lon.toFixed(5)+'</span>';
 }
 
+/* CONFIRMATION ET MISE À JOUR DE LA FICHE */
 function confirmerGPS(){
   const index=Number(document.getElementById("choixColis").value);
+  const c=colis[index];
+
+  if(!c){
+    alert("Sélectionne un colis.");
+    return;
+  }
+
   if(!coordonneesLues){
     alert("Lis d'abord les coordonnées GPS.");
     return;
   }
 
-  const c=colis[index];
-  if(!c){alert("Colis introuvable.");return;}
-
   c.gps={
     latitude:coordonneesLues.latitude,
     longitude:coordonneesLues.longitude
   };
+
   c.gpsConfirme=true;
-  c.statutGPS="Position enregistrée";
+  c.statutGPS="GPS confirmé";
   c.dateGPS=new Date().toISOString();
 
   sauvegarder();
+
+  // Actualise réellement toutes les fiches affichées
   afficherColis();
 
-  document.getElementById("resultatGPS").innerHTML=
-    '<span class="good">Position enregistrée pour '+
-    escapeHTML(c.reference)+'</span>';
+  // Reste sur le colis sélectionné
+  document.getElementById("choixColis").value=String(index);
 
-  alert("Position GPS enregistrée et fiche mise à jour !");
+  document.getElementById("resultatGPS").innerHTML=
+    '<span class="good">GPS confirmé pour '+echapper(c.reference)+'</span>';
+
+  alert("GPS confirmé ! La fiche principale a été actualisée.");
 }
 
 function ajouterColis(){
@@ -224,15 +237,24 @@ function ajouterColis(){
   const adresse=document.getElementById("nouvelleAdresse").value.trim();
 
   if(!/^ZB[A-Z0-9]{16}$/.test(ref)){
-    alert("Vérifie la référence Cainiao.");
+    alert("Référence invalide.");
     return;
   }
-  if(colis.length>=200){alert("Maximum de 200 colis atteint.");return;}
-  if(colis.some(c=>c.reference===ref)){alert("Colis déjà présent.");return;}
+
+  if(colis.length>=200){
+    alert("Maximum de 200 colis.");
+    return;
+  }
+
+  if(colis.some(c=>c.reference===ref)){
+    alert("Colis déjà présent.");
+    return;
+  }
 
   colis.push({reference:ref,adresse,statut:"À vérifier"});
   sauvegarder();
   afficherColis();
+
   document.getElementById("nouvelleReference").value="";
   document.getElementById("nouvelleAdresse").value="";
 }
@@ -245,25 +267,6 @@ function exporter(){
   a.download="caniao-bot-sauvegarde.json";
   a.click();
   URL.revokeObjectURL(url);
-}
-
-function importer(){
-  const fichier=document.getElementById("importFichier").files[0];
-  if(!fichier){alert("Choisis un fichier JSON.");return;}
-
-  const lecteur=new FileReader();
-  lecteur.onload=()=>{
-    try{
-      const donnees=JSON.parse(lecteur.result);
-      if(!Array.isArray(donnees))throw Error("Format invalide");
-      if(!confirm("Remplacer les données actuelles par cette sauvegarde ?"))return;
-      colis=donnees;
-      sauvegarder();
-      afficherColis();
-      alert("Sauvegarde restaurée.");
-    }catch(e){alert("Fichier de sauvegarde invalide.");}
-  };
-  lecteur.readAsText(fichier);
 }
 
 charger();

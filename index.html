@@ -3,132 +3,67 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CANIAO BOT</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-
 <style>
 *{box-sizing:border-box}
-body{
-  margin:0;padding:16px;background:#101827;color:white;
-  font-family:Arial,sans-serif
-}
+body{margin:0;padding:15px;background:#101827;color:white;font-family:Arial,sans-serif}
 h1{text-align:center;color:#43d9a3}
-.panel{
-  background:#1d2a3d;border-radius:14px;
-  padding:15px;margin:14px 0
-}
-button,input,select,textarea{
-  width:100%;padding:14px;margin-top:10px;
-  border:0;border-radius:9px;font-size:16px
-}
-select,textarea,input{
-  background:#fff;color:#152033
-}
-button{
-  background:#43d9a3;color:#10251e;font-weight:bold
-}
+.panel{background:#1d2a3d;border-radius:14px;padding:15px;margin:14px 0}
+button,input,select{width:100%;padding:12px;margin-top:8px;border:0;border-radius:8px;font-size:15px}
+button{background:#43d9a3;color:#10251e;font-weight:bold}
 button:disabled{opacity:.5}
-video{width:100%;border-radius:10px;margin-top:12px}
-.petit{color:#bdc9d8;font-size:13px}
-#statut{color:#ffd166;white-space:pre-wrap}
-.fiche{
-  background:#293a50;padding:13px;
-  border-radius:10px;margin:12px 0
-}
-.fiche h4{color:#43d9a3;margin:0 0 10px}
-.fiche p{margin:7px 0;overflow-wrap:anywhere}
-.badge{
-  display:inline-block;padding:5px 8px;
-  border-radius:6px;background:#42536a;font-size:12px
-}
+input,select{background:#fff;color:#111}
+video{width:100%;margin-top:10px;border-radius:10px}
+.fiche{background:#293a50;padding:13px;border-radius:10px;margin:12px 0}
+.fiche h3{color:#43d9a3;margin-top:0}
+.fiche p{overflow-wrap:anywhere;margin:7px 0}
+.petit{font-size:13px;color:#bdc9d8}
 .warning{color:#ffd166}
 .danger{color:#ff8585}
 .ok{color:#43d9a3}
-pre{
-  white-space:pre-wrap;overflow-wrap:anywhere;
-  background:#0b1220;padding:10px;border-radius:8px;
-  max-height:300px;overflow:auto;font-size:12px
-}
-details{margin-top:10px}
-summary{cursor:pointer;color:#bdc9d8}
-a{color:#43d9a3}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:10px;border-radius:8px;max-height:250px;overflow:auto;font-size:12px}
+label{display:block;margin-top:10px;font-size:13px;color:#bdc9d8}
 </style>
 </head>
-
 <body>
 
 <h1>CANIAO BOT</h1>
 <p style="text-align:center">Ton assistant de tournée</p>
 
 <div class="panel">
-<h3>1. Importer l'enregistrement LDS EPOD</h3>
-<p class="petit">
-Filme les fiches en faisant défiler les colis dans LDS EPOD,
-puis importe la vidéo.
-</p>
-
+<h3>1. Importer la vidéo LDS EPOD</h3>
+<p class="petit">Filme les fiches en faisant défiler la liste des colis, puis importe la vidéo.</p>
 <input id="videoFile" type="file" accept="video/*">
 <video id="video" controls playsinline hidden></video>
-<button id="analyser">Analyser toute la vidéo</button>
-<p id="statut">12 colis chargés. En attente de la vidéo.</p>
+<button id="analyser">Analyser la vidéo</button>
+<p id="statut" class="warning">12 colis préchargés. En attente de la vidéo.</p>
 </div>
 
 <div class="panel">
 <h3>2. Résumé de tournée</h3>
-<p id="resume">12 colis enregistrés</p>
-<div id="compteurs"></div>
+<p id="resume"></p>
+<p id="compteurs"></p>
 </div>
 
 <div class="panel">
-<h3>3. Fiches des colis</h3>
-<p class="petit">
-Les références sont conservées. Les informations OCR incertaines
-ne sont pas attribuées automatiquement.
-</p>
+<h3>3. Coordonnée GPS reçue</h3>
+<p class="petit">Cette coordonnée n'est pas encore associée à un colis. Choisis le colis concerné après avoir vérifié son emplacement dans Plans.</p>
+<p><strong>Coordonnée :</strong> 51.18867, 3.14411</p>
+<label>Associer cette coordonnée au colis</label>
+<select id="choixGPS"></select>
+<button id="associerGPS">Associer au colis sélectionné</button>
+<p id="gpsMessage" class="warning"></p>
+</div>
+
+<div class="panel">
+<h3>4. Fiches des colis</h3>
 <div id="liste"></div>
 </div>
 
 <div class="panel">
-<h3>4. Correction GPS depuis Apple Plans</h3>
-<p class="petit">
-Dans Apple Plans, recherche la bonne adresse, place une épingle
-sur le bâtiment et copie ou partage le lien du point.
-Colle ensuite les coordonnées ou le lien ici.
-</p>
-
-<label for="colisGPS">Choisir le colis concerné</label>
-<select id="colisGPS">
-  <option value="0611">Colis 0611</option>
-  <option value="0631">Colis 0631</option>
-  <option value="1600">Colis 1600</option>
-  <option value="2311">Colis 2311</option>
-  <option value="2550">Colis 2550</option>
-  <option value="3085">Colis 3085</option>
-  <option value="3784">Colis 3784</option>
-  <option value="6626">Colis 6626</option>
-  <option value="7387">Colis 7387</option>
-  <option value="8779">Colis 8779</option>
-  <option value="8905">Colis 8905</option>
-  <option value="9939">Colis 9939</option>
-</select>
-
-<label for="lienGPS">Lien Apple Plans ou coordonnées GPS</label>
-<textarea id="lienGPS" rows="3"
-placeholder="Exemple : 51.18867, 3.14411"></textarea>
-
-<button id="lireGPS">Lire le point GPS</button>
-<div id="resultatGPS"></div>
-
-<button id="confirmerGPS" disabled>
-Confirmer la correction GPS
-</button>
-
-<div id="historiqueGPS"></div>
-</div>
-
-<div class="panel">
-<h3>5. Texte reconnu par OCR</h3>
+<h3>5. Résultat OCR</h3>
 <pre id="texteOCR">Aucune analyse effectuée.</pre>
 </div>
 
@@ -141,502 +76,283 @@ const resume=document.getElementById("resume");
 const compteurs=document.getElementById("compteurs");
 const liste=document.getElementById("liste");
 const texteOCR=document.getElementById("texteOCR");
+const choixGPS=document.getElementById("choixGPS");
+const gpsMessage=document.getElementById("gpsMessage");
 
-const referencesConnues=[
-"0611","0631","1600","2311","2550","3085",
-"3784","6626","7387","8779","8905","9939"
+const donneesInitiales=[
+{
+id:"0611",ref:"ZB032LGG0006200611",
+nom:"Wolfs Michel",tel:"+32 496 537 812",
+adresse:"Opsomlaan 31, 8400 Oostende",
+statut:"Address Error",
+alerte:"Adresse signalée par LDS EPOD. Adresse à vérifier.",
+gps:""
+},
+{
+id:"0631",ref:"ZB032LGG0006200631",
+nom:"Hamza Mohamad",tel:"+32 492 368 293",
+adresse:"Opsomlaan 31, 8400 Oostende",
+statut:"Address Error",
+alerte:"Adresse signalée par LDS EPOD. Même adresse affichée que le colis 0611 : vérifier séparément.",
+gps:""
+},
+{
+id:"1600",ref:"ZB032LGG0006191600",
+nom:"Marleen Foret",tel:"0471 111 003",
+adresse:"Ter Elststraat 5, bus 0002, 8870 Izegem",
+statut:"Second Attempt Home Delivery",
+alerte:"Deuxième tentative de livraison.",
+gps:""
+},
+{
+id:"2311",ref:"ZB032LGG0006202311",
+nom:"Johny",tel:"+32 486 779 669",
+adresse:"Sint-Janstraat 7, Westende (Lombardsijde), 8434",
+statut:"Address Error",
+alerte:"Adresse signalée par LDS EPOD.",
+gps:""
+},
+{
+id:"2550",ref:"ZB032LGG0006202550",
+nom:"E. van der Noordaa",tel:"+32 484 140 606",
+adresse:"Torhoutsesteenweg 31, bus 0602, 8400 Oostende",
+statut:"Address Error",
+alerte:"Adresse signalée par LDS EPOD.",
+gps:""
+},
+{
+id:"3085",ref:"ZB032LGG0006193085",
+nom:"Devoldere Christian",tel:"+32 474 653 535",
+adresse:"Adolf Buylstraat 1-3B, 8400 Oostende",
+statut:"Address Error",
+alerte:"Adresse signalée par LDS EPOD.",
+gps:""
+},
+{
+id:"3784",ref:"ZB032LGG0006153784",
+nom:"Karen van Overberghe",tel:"+32 479 036 824",
+adresse:"",
+statut:"INCIDENCE",
+alerte:"Incident : adresse non visible dans la vidéo. À signaler au dispatcheur.",
+gps:""
+},
+{
+id:"6626",ref:"ZB032LGG0006186626",
+nom:"Francis Koranteng Ankamaa",tel:"+32 466 473 866",
+adresse:"Sterrestraat 15, bus 6B, 8680 Koekelare",
+statut:"INCIDENCE — Second Attempt Retour à Cainiao",
+alerte:"Incident et retour à Cainiao. À signaler au dispatcheur.",
+gps:""
+},
+{
+id:"7387",ref:"ZB032LGG0006187387",
+nom:"Shahroz Shah",tel:"0472 912 445",
+adresse:"Boterbloem 6, 8434 Westende",
+statut:"Address Error",
+alerte:"Adresse signalée par LDS EPOD. Ne pas confondre avec l'adresse de Bredene affichée sur la fiche précédente.",
+gps:""
+},
+{
+id:"8779",ref:"ZB032LGG0006198779",
+nom:"Ustimenka Anna",tel:"+32 495 447 505",
+adresse:"Stationsstraat 11, bus 1, 8470",
+statut:"Address Error",
+alerte:"Région affichée incohérente avec le code postal : vérification nécessaire.",
+gps:""
+},
+{
+id:"8905",ref:"ZB032LGG0000268905",
+nom:"Martine Kesteloot",tel:"0495 622 906",
+adresse:"Kasteelstraat, 8520 Kuurne",
+statut:"Troisième tentative Home Delivery",
+alerte:"Numéro de maison manquant. À mettre de côté jusqu'à confirmation.",
+gps:""
+},
+{
+id:"9939",ref:"ZB032LGG0006199939",
+nom:"Deltombe Patrick",tel:"+32 475 939 715",
+adresse:"Terhouwestraat 19 A1V1, 8490",
+statut:"Address Error",
+alerte:"Modification affichée : Bredene, Zuidstraat 5. Adresse corrigée non confirmée.",
+gps:""
+}
 ];
 
 let colis=new Map();
 let worker=null;
-let texteComplet="";
-let correctionEnAttente=null;
+let videoURL=null;
 
-function trouverReferenceComplete(suffixe){
-  const references={
-    "0611":"ZB032LGG0006200611",
-    "0631":"ZB032LGG0006200631",
-    "1600":"ZB032LGG0006191600",
-    "2311":"ZB032LGG0006202311",
-    "2550":"ZB032LGG0006202550",
-    "3085":"ZB032LGG0006193085",
-    "3784":"ZB032LGG0006153784",
-    "6626":"ZB032LGG0006186626",
-    "7387":"ZB032LGG0006187387",
-    "8779":"ZB032LGG0006198779",
-    "8905":"ZB032LGG0000268905",
-    "9939":"ZB032LGG0006199939"
-  };
-  return references[suffixe]||"Référence à confirmer";
-}
+function chargerDonnees(){
+  const sauvegarde=localStorage.getItem("caniaoBotColisV2");
+  let anciennes=[];
 
-function creerFichesInitiales(){
-  for(const suffixe of referencesConnues){
-    const reference=trouverReferenceComplete(suffixe);
+  try{anciennes=JSON.parse(sauvegarde||"[]")}catch(e){}
 
-    colis.set(suffixe,{
-      suffixe,
-      reference,
-      nom:"",
-      telephone:"",
-      adresse:"",
-      statut:"",
-      occurrences:0,
-      preuves:[],
-      alerte:"Adresse à récupérer",
-      lectureCorrigee:false,
-      gps:null,
-      historiqueGPS:[],
-      correctionGPSConfirmee:false
+  for(const donnee of donneesInitiales){
+    const ancienne=anciennes.find(x=>x.id===donnee.id);
+    colis.set(donnee.id,{
+      ...donnee,
+      ...(ancienne||{}),
+      ref:donnee.ref,
+      nom:ancienne?.nom||donnee.nom,
+      tel:ancienne?.tel||donnee.tel,
+      adresse:ancienne?.adresse||donnee.adresse,
+      statut:ancienne?.statut||donnee.statut,
+      alerte:ancienne?.alerte||donnee.alerte,
+      gps:ancienne?.gps||donnee.gps,
+      occurrences:ancienne?.occurrences||0
     });
   }
 }
 
-function normaliser(texte){
-  return (texte||"")
-    .toUpperCase()
-    .replace(/[\s\-_.:=]/g,"")
-    .replace(/[^A-Z0-9]/g,"");
-}
-
-function extraireNumeros(texte){
-  const compact=normaliser(texte);
-  const resultat=[];
-
-  const regex=new RegExp(
-    "(?:ZB|7B|BZ|7ZB|Z8|78|7Z|B)0?32[LI1](?:GG|G6|6G|66)"+
-    "[0-9OQIL]{6,12}",
-    "g"
-  );
-
-  const correspondances=compact.match(regex)||[];
-
-  for(const valeur of correspondances){
-    const corrigee=valeur
-      .replace(/[OQ]/g,"0")
-      .replace(/[IL]/g,"1");
-
-    for(const suffixe of referencesConnues){
-      const fiche=colis.get(suffixe);
-      if(!fiche)continue;
-
-      const chiffres=fiche.reference.slice(-10);
-
-      if(corrigee.endsWith(chiffres)){
-        if(!resultat.some(r=>r.suffixe===suffixe)){
-          resultat.push({
-            suffixe,
-            reference:fiche.reference,
-            lectureCorrigee:corrigee!==fiche.reference
-          });
-        }
-        break;
-      }
-    }
-  }
-
-  return resultat;
-}
-
-function enregistrerPreuve(reference,texte){
-  const fiche=colis.get(reference.suffixe);
-  if(!fiche)return;
-
-  fiche.occurrences++;
-  fiche.lectureCorrigee=
-    fiche.lectureCorrigee||reference.lectureCorrigee;
-
-  if(fiche.preuves.length<8 &&
-     !fiche.preuves.includes(texte)){
-    fiche.preuves.push(texte);
-  }
-
-  actualiserAlerte(fiche);
-  sauvegarder();
-}
-
-function actualiserAlerte(fiche){
-  const alertes=[];
-
-  if(!fiche.nom)alertes.push("Nom à récupérer");
-  if(!fiche.telephone)alertes.push("Téléphone à récupérer");
-  if(!fiche.adresse)alertes.push("Adresse à récupérer");
-
-  if(fiche.statut==="Incident" ||
-     fiche.statut==="Retour à Cainiao"){
-    alertes.push("Incident à traiter");
-  }
-
-  if(fiche.statut==="Erreur d'adresse"){
-    alertes.push("Adresse signalée par LDS EPOD");
-  }
-
-  if(fiche.suffixe==="8905" && !fiche.adresse){
-    alertes.push("Numéro de maison à confirmer");
-  }
-
-  fiche.alerte=alertes.join(" • ");
-}
-
 function sauvegarder(){
-  try{
-    localStorage.setItem(
-      "caniaoBotColis",
-      JSON.stringify([...colis.entries()])
-    );
-  }catch(e){
-    console.log("Sauvegarde locale indisponible",e);
-  }
-}
-
-function chargerSauvegarde(){
-  try{
-    const donnees=JSON.parse(
-      localStorage.getItem("caniaoBotColis")||"null"
-    );
-
-    if(!Array.isArray(donnees))return;
-
-    for(const [suffixe,fiche] of donnees){
-      if(colis.has(suffixe)){
-        colis.set(suffixe,{
-          ...colis.get(suffixe),
-          ...fiche
-        });
-      }
-    }
-  }catch(e){
-    console.log("Aucune sauvegarde précédente");
-  }
-}
-
-function afficherColis(){
-  liste.innerHTML="";
-
-  const elements=[...colis.values()].sort((a,b)=>
-    a.suffixe.localeCompare(b.suffixe)
+  localStorage.setItem(
+    "caniaoBotColisV2",
+    JSON.stringify([...colis.values()])
   );
+}
 
-  const detectes=elements.filter(c=>c.occurrences>0).length;
-  const incomplets=elements.filter(c=>!c.adresse).length;
-  const incidents=elements.filter(c=>
-    c.statut==="Incident"||c.statut==="Retour à Cainiao"
-  ).length;
+function remplirChoixGPS(){
+  choixGPS.innerHTML="";
+  for(const c of colis.values()){
+    const option=document.createElement("option");
+    option.value=c.id;
+    option.textContent="Colis "+c.id+" — "+c.nom;
+    choixGPS.appendChild(option);
+  }
+}
 
-  resume.textContent=
-    elements.length+" colis enregistrés • "+
-    detectes+" références retrouvées dans la vidéo";
+function associerGPS(){
+  const c=colis.get(choixGPS.value);
+  if(!c)return;
 
-  compteurs.textContent=
-    incomplets+" adresse(s) à récupérer • "+
-    incidents+" incident(s) enregistré(s)";
+  c.gps="51.18867, 3.14411";
+  c.alerte+=" Coordonnée GPS fournie, emplacement à vérifier dans Plans.";
+  sauvegarder();
+  afficher();
+  gpsMessage.textContent="Coordonnée enregistrée pour le colis "+c.id+". Vérifie le point dans Plans.";
+}
 
-  for(const c of elements){
-    const fiche=document.createElement("div");
-    fiche.className="fiche";
+function ouvrirPlans(c){
+  if(!c.gps){
+    alert("Aucune coordonnée GPS enregistrée pour ce colis.");
+    return;
+  }
+  const url="https://maps.apple.com/?ll="+encodeURIComponent(c.gps)+"&q="+encodeURIComponent(c.adresse||"Colis "+c.id);
+  window.open(url,"_blank");
+}
 
-    const titre=document.createElement("h4");
-    titre.textContent="Colis "+c.suffixe;
-    fiche.appendChild(titre);
+function afficher(){
+  liste.innerHTML="";
+  const tous=[...colis.values()];
 
-    function ajouter(label,valeur){
-      const p=document.createElement("p");
-      const strong=document.createElement("strong");
-      strong.textContent=label+" : ";
-      p.appendChild(strong);
-      p.appendChild(document.createTextNode(
-        valeur||"À récupérer"
-      ));
-      fiche.appendChild(p);
+  const detectes=tous.filter(c=>c.occurrences>0).length;
+  const incidents=tous.filter(c=>c.statut.includes("INCIDENCE")).length;
+  const sansAdresse=tous.filter(c=>!c.adresse).length;
+  const erreurs=tous.filter(c=>c.statut.includes("Address Error")).length;
+
+  resume.textContent=tous.length+" colis enregistrés • "+detectes+" références retrouvées dans la vidéo";
+  compteurs.textContent=incidents+" incident(s) • "+sansAdresse+" adresse(s) manquante(s) • "+erreurs+" erreur(s) d'adresse signalée(s)";
+
+  for(const c of tous){
+    const bloc=document.createElement("div");
+    bloc.className="fiche";
+
+    const titre=document.createElement("h3");
+    titre.textContent="Colis "+c.id;
+    bloc.appendChild(titre);
+
+    function champ(label,cle,valeur){
+      const l=document.createElement("label");
+      l.textContent=label;
+      const input=document.createElement("input");
+      input.value=valeur||"";
+      input.placeholder="À compléter";
+      input.addEventListener("change",()=>{
+        c[cle]=input.value;
+        sauvegarder();
+        afficher();
+      });
+      bloc.appendChild(l);
+      bloc.appendChild(input);
     }
 
-    ajouter("Référence Cainiao",c.reference);
-    ajouter("Nom",c.nom);
-    ajouter("Téléphone",c.telephone);
-    ajouter("Adresse LDS EPOD",c.adresse);
-    ajouter("Statut",c.statut);
+    champ("Référence Cainiao","ref",c.ref);
+    champ("Nom","nom",c.nom);
+    champ("Téléphone","tel",c.tel);
+    champ("Adresse","adresse",c.adresse);
+    champ("Statut LDS EPOD","statut",c.statut);
+    champ("Coordonnées GPS","gps",c.gps);
 
     const alerte=document.createElement("p");
-    alerte.className="warning";
+    alerte.className=c.statut.includes("INCIDENCE")?"danger":"warning";
     alerte.textContent="Contrôle : "+c.alerte;
-    fiche.appendChild(alerte);
+    bloc.appendChild(alerte);
 
     const detection=document.createElement("p");
     detection.className=c.occurrences?"ok":"petit";
     detection.textContent=c.occurrences
       ? "Référence retrouvée "+c.occurrences+" fois dans la vidéo"
       : "Référence pas encore retrouvée dans la vidéo";
-    fiche.appendChild(detection);
+    bloc.appendChild(detection);
 
-    if(c.lectureCorrigee){
-      const correction=document.createElement("p");
-      correction.className="warning";
-      correction.textContent=
-        "Lecture OCR corrigée — référence à contrôler";
-      fiche.appendChild(correction);
-    }
+    const bouton=document.createElement("button");
+    bouton.textContent="Voir le point dans Apple Plans";
+    bouton.onclick=()=>ouvrirPlans(c);
+    bloc.appendChild(bouton);
 
-    if(c.gps){
-      ajouter("GPS confirmé",
-        c.gps.latitude+", "+c.gps.longitude);
-
-      const lien=document.createElement("a");
-      lien.href="https://maps.apple.com/?ll="+
-        c.gps.latitude+","+c.gps.longitude;
-      lien.target="_blank";
-      lien.rel="noopener";
-      lien.textContent="Ouvrir le point dans Apple Plans";
-      fiche.appendChild(lien);
-    }
-
-    if(c.preuves.length){
-      const details=document.createElement("details");
-      const summary=document.createElement("summary");
-      summary.textContent="Voir les preuves OCR";
-      details.appendChild(summary);
-
-      for(const preuve of c.preuves){
-        const pre=document.createElement("pre");
-        pre.textContent=preuve;
-        details.appendChild(pre);
-      }
-
-      fiche.appendChild(details);
-    }
-
-    liste.appendChild(fiche);
+    liste.appendChild(bloc);
   }
-
-  afficherHistoriqueGPS();
+  remplirChoixGPS();
 }
 
-// ---------------- GPS ----------------
+function normaliser(t){
+  return (t||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+}
 
-function extraireCoordonneesGPS(texte){
-  const motifs=[
-    /[?&](?:ll|center|coordinate)=(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/i,
-    /@(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/,
-    /(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)/
-  ];
+function detecterReferences(texte){
+  const compact=normaliser(texte);
+  const resultat=[];
 
-  for(const motif of motifs){
-    const match=texte.match(motif);
-    if(match){
-      return {
-        latitude:Number(match[1]),
-        longitude:Number(match[2])
-      };
+  for(const c of colis.values()){
+    // Le suffixe à 4 chiffres sert à retrouver le colis.
+    // Les références sont déjà connues et conservées.
+    if(compact.includes(c.id)){
+      resultat.push(c.id);
     }
   }
-
-  return null;
+  return [...new Set(resultat)];
 }
 
-function lireGPS(){
-  const suffixe=document.getElementById("colisGPS").value;
-  const texte=document.getElementById("lienGPS").value.trim();
-  const resultat=document.getElementById("resultatGPS");
-  const bouton=document.getElementById("confirmerGPS");
-
-  bouton.disabled=true;
-  correctionEnAttente=null;
-  resultat.textContent="";
-
-  if(!texte){
-    resultat.textContent="Colle un lien ou des coordonnées GPS.";
-    return;
-  }
-
-  const coord=extraireCoordonneesGPS(texte);
-
-  if(!coord){
-    resultat.textContent=
-      "Coordonnées non reconnues. Essaie de copier directement latitude et longitude depuis Plans.";
-    return;
-  }
-
-  const latitude=coord.latitude;
-  const longitude=coord.longitude;
-
-  if(!Number.isFinite(latitude) ||
-     !Number.isFinite(longitude) ||
-     latitude < -90 || latitude > 90 ||
-     longitude < -180 || longitude > 180){
-    resultat.textContent="Coordonnées GPS invalides.";
-    return;
-  }
-
-  const fiche=colis.get(suffixe);
-
-  correctionEnAttente={
-    suffixe,
-    latitude,
-    longitude,
-    anciennePosition:fiche.gps||null
-  };
-
-  const ancienne=fiche.gps
-    ? fiche.gps.latitude+", "+fiche.gps.longitude
-    : "Aucune position enregistrée";
-
-  resultat.innerHTML="";
-
-  const titre=document.createElement("p");
-  titre.className="ok";
-  titre.textContent="Point GPS reconnu pour le colis "+suffixe;
-  resultat.appendChild(titre);
-
-  const info=document.createElement("p");
-  info.textContent=
-    "Nouvelle position : "+latitude+", "+longitude+
-    " — Ancienne position : "+ancienne;
-  resultat.appendChild(info);
-
-  const avertissement=document.createElement("p");
-  avertissement.className="warning";
-  avertissement.textContent=
-    "Vérifie que l'épingle correspond bien au bâtiment avant de confirmer.";
-  resultat.appendChild(avertissement);
-
-  const lien=document.createElement("a");
-  lien.href="https://maps.apple.com/?ll="+latitude+","+longitude;
-  lien.target="_blank";
-  lien.rel="noopener";
-  lien.textContent="Ouvrir ce point dans Apple Plans";
-  resultat.appendChild(lien);
-
-  bouton.disabled=false;
-}
-
-function confirmerCorrectionGPS(){
-  if(!correctionEnAttente)return;
-
-  const c=correctionEnAttente;
-  const fiche=colis.get(c.suffixe);
-  if(!fiche)return;
-
-  if(!Array.isArray(fiche.historiqueGPS)){
-    fiche.historiqueGPS=[];
-  }
-
-  if(fiche.gps){
-    fiche.historiqueGPS.push({
-      latitude:fiche.gps.latitude,
-      longitude:fiche.gps.longitude,
-      date:fiche.gps.date
-    });
-  }
-
-  fiche.gps={
-    latitude:c.latitude,
-    longitude:c.longitude,
-    date:new Date().toISOString(),
-    confirme:true
-  };
-
-  fiche.correctionGPSConfirmee=true;
-
-  sauvegarder();
-  afficherColis();
-
-  document.getElementById("resultatGPS").textContent=
-    "Correction GPS enregistrée pour le colis "+c.suffixe+".";
-
-  document.getElementById("confirmerGPS").disabled=true;
-  document.getElementById("lienGPS").value="";
-
-  correctionEnAttente=null;
-}
-
-function afficherHistoriqueGPS(){
-  const zone=document.getElementById("historiqueGPS");
-  if(!zone)return;
-
-  zone.innerHTML="";
-
-  const titre=document.createElement("h4");
-  titre.textContent="Corrections GPS enregistrées";
-  zone.appendChild(titre);
-
-  for(const fiche of colis.values()){
-    if(!fiche.gps)continue;
-
-    const p=document.createElement("p");
-    p.textContent=
-      "Colis "+fiche.suffixe+" : "+
-      fiche.gps.latitude+", "+fiche.gps.longitude+
-      " — confirmé";
-    zone.appendChild(p);
-  }
-}
-
-document.getElementById("lireGPS")
-  .addEventListener("click",lireGPS);
-
-document.getElementById("confirmerGPS")
-  .addEventListener("click",confirmerCorrectionGPS);
-
-// ---------------- OCR VIDEO ----------------
-
-function allerAuTemps(temps){
+function allerAuTemps(t){
   return new Promise((resolve,reject)=>{
-    if(Math.abs(video.currentTime-temps)<0.01){
-      resolve();
-      return;
-    }
-
-    let termine=false;
-
-    const nettoyer=()=>{
-      video.removeEventListener("seeked",fin);
-      video.removeEventListener("error",erreur);
-      clearTimeout(timeout);
-    };
-
-    const fin=()=>{
-      if(termine)return;
-      termine=true;
-      nettoyer();
-      resolve();
-    };
-
-    const erreur=()=>{
-      if(termine)return;
-      termine=true;
-      nettoyer();
-      reject(new Error("Impossible de lire cette image vidéo."));
-    };
+    if(Math.abs(video.currentTime-t)<0.02){resolve();return}
 
     const timeout=setTimeout(()=>{
-      if(termine)return;
-      termine=true;
-      nettoyer();
-      reject(new Error("Délai dépassé pendant la lecture vidéo."));
+      video.removeEventListener("seeked",fin);
+      reject(new Error("Délai de lecture dépassé."));
     },10000);
 
+    function fin(){
+      clearTimeout(timeout);
+      resolve();
+    }
+
     video.addEventListener("seeked",fin,{once:true});
-    video.addEventListener("error",erreur,{once:true});
-    video.currentTime=temps;
+    video.currentTime=t;
   });
 }
 
 async function analyserVideo(){
   if(!videoFile.files[0]){
-    statut.textContent="Importe d'abord une vidéo.";
+    statut.textContent="Importe d'abord ta vidéo.";
     return;
   }
 
   analyser.disabled=true;
-  texteComplet="";
   texteOCR.textContent="Analyse en cours...";
 
-  for(const fiche of colis.values()){
-    fiche.occurrences=0;
-    fiche.preuves=[];
-    fiche.lectureCorrigee=false;
-  }
-
-  afficherColis();
+  for(const c of colis.values())c.occurrences=0;
 
   try{
     if(!video.duration||!Number.isFinite(video.duration)){
@@ -651,65 +367,48 @@ async function analyserVideo(){
     }
 
     const canvas=document.createElement("canvas");
-    const contexte=canvas.getContext("2d");
-
+    const ctx=canvas.getContext("2d");
     canvas.width=video.videoWidth;
     canvas.height=video.videoHeight;
 
     if(!canvas.width||!canvas.height){
-      throw new Error("La vidéo ne fournit pas d'image lisible.");
+      throw new Error("Impossible de lire les images de la vidéo.");
     }
 
-    const intervalle=0.75;
+    let texteTotal="";
+    const intervalle=1.5;
     const total=Math.ceil(video.duration/intervalle);
 
     for(let i=0;i<total;i++){
-      const temps=Math.min(
-        i*intervalle,
-        Math.max(0,video.duration-0.1)
-      );
-
+      const temps=Math.min(i*intervalle,Math.max(0,video.duration-0.1));
       await allerAuTemps(temps);
 
-      contexte.drawImage(
-        video,0,0,canvas.width,canvas.height
-      );
-
+      ctx.drawImage(video,0,0,canvas.width,canvas.height);
       const resultat=await worker.recognize(canvas);
       const texte=resultat.data.text||"";
 
-      texteComplet+=
-        "\n--- Image "+(i+1)+" ---\n"+texte;
+      texteTotal+="\\n--- Image "+(i+1)+" ---\\n"+texte;
 
-      const references=extraireNumeros(texte);
-
-      for(const reference of references){
-        enregistrerPreuve(reference,texte);
+      const trouves=detecterReferences(texte);
+      for(const id of trouves){
+        colis.get(id).occurrences++;
       }
 
-      afficherColis();
-      texteOCR.textContent=texteComplet;
+      statut.textContent="Analyse : "+(i+1)+" / "+total+" images. Références retrouvées : "+
+        [...colis.values()].filter(c=>c.occurrences>0).length+" / 12";
 
-      statut.textContent=
-        "Analyse : "+(i+1)+" / "+total+" images\n"+
-        referencesConnues.filter(s=>
-          colis.get(s).occurrences>0
-        ).length+" références retrouvées sur 12.";
-
-      await new Promise(resolve=>setTimeout(resolve,0));
+      texteOCR.textContent=texteTotal;
+      afficher();
+      sauvegarder();
+      await new Promise(r=>setTimeout(r,0));
     }
 
-    statut.textContent=
-      "Analyse terminée.\n"+
-      referencesConnues.filter(s=>
-        colis.get(s).occurrences>0
-      ).length+" références retrouvées sur 12.";
-
-    afficherColis();
+    statut.textContent="Analyse terminée. Les informations des fiches ont été conservées.";
+    afficher();
     sauvegarder();
 
-  }catch(erreur){
-    statut.textContent="Erreur : "+erreur.message;
+  }catch(e){
+    statut.textContent="Erreur : "+e.message;
   }finally{
     analyser.disabled=false;
   }
@@ -718,20 +417,18 @@ async function analyserVideo(){
 videoFile.addEventListener("change",()=>{
   const fichier=videoFile.files[0];
   if(!fichier)return;
-
-  video.src=URL.createObjectURL(fichier);
+  if(videoURL)URL.revokeObjectURL(videoURL);
+  videoURL=URL.createObjectURL(fichier);
+  video.src=videoURL;
   video.hidden=false;
   statut.textContent="Vidéo chargée. Tu peux lancer l'analyse.";
 });
 
 analyser.addEventListener("click",analyserVideo);
+document.getElementById("associerGPS").addEventListener("click",associerGPS);
 
-// ---------------- DEMARRAGE ----------------
-
-creerFichesInitiales();
-chargerSauvegarde();
-afficherColis();
-
+chargerDonnees();
+afficher();
 </script>
 </body>
 </html>

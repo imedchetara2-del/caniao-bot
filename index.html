@@ -3,444 +3,479 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CANIAO BOT</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-
 <style>
-* { box-sizing:border-box; }
-body {
-  margin:0;
-  padding:16px;
-  background:#101827;
-  color:white;
-  font-family:Arial,sans-serif;
-}
-h1 { text-align:center;color:#43d9a3; }
-.panel {
-  background:#1d2a3d;
-  border-radius:14px;
-  padding:15px;
-  margin:14px 0;
-}
-button,input {
-  width:100%;
-  padding:14px;
-  margin-top:10px;
-  border:0;
-  border-radius:9px;
-  font-size:16px;
-}
-button {
-  background:#43d9a3;
-  color:#10251e;
-  font-weight:bold;
-}
-button:disabled { opacity:.5; }
-video {
-  width:100%;
-  margin-top:12px;
-  border-radius:10px;
-}
-.petit { color:#bdc9d8;font-size:13px; }
-#statut { color:#ffd166;white-space:pre-wrap; }
-.colis {
-  background:#293a50;
-  border-radius:10px;
-  padding:12px;
-  margin:9px 0;
-}
-.numero {
-  color:#43d9a3;
-  font-size:20px;
-  font-weight:bold;
-}
-.ref {
-  font-size:12px;
-  color:#bdc9d8;
-  overflow-wrap:anywhere;
-}
-.adresse {
-  font-size:14px;
-  margin-top:8px;
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-}
-.etat {
-  display:inline-block;
-  background:#493d28;
-  color:#ffd166;
-  padding:5px 8px;
-  border-radius:6px;
-  font-size:12px;
-  margin-top:7px;
-}
-.erreur { background:#542c36;color:#ffb6bd; }
-pre {
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-  background:#0b1220;
-  padding:10px;
-  border-radius:8px;
-  max-height:350px;
-  overflow:auto;
-  font-size:12px;
-}
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#101827;color:white;font-family:Arial,sans-serif}
+h1{color:#55d6a5;text-align:center;margin-bottom:5px}
+.subtitle{text-align:center;color:#aab8ca;margin-bottom:22px}
+.panel{background:#1d293b;border-radius:14px;padding:16px;margin:14px 0}
+button,.filebtn{display:block;width:100%;padding:14px;margin-top:10px;border:0;border-radius:10px;background:#16a878;color:white;font-size:16px;font-weight:bold}
+button:disabled{opacity:.5}
+input[type=file]{width:100%;margin:12px 0}
+video{width:100%;border-radius:10px;margin-top:10px}
+.progress{background:#344256;height:10px;border-radius:8px;overflow:hidden;margin-top:12px}
+#bar{height:100%;width:0;background:#55d6a5}
+.small{font-size:13px;color:#aab8ca}
+.status{padding:10px;background:#26364b;border-radius:8px;margin-top:10px}
+.parcel{background:#26364b;padding:13px;border-radius:10px;margin:10px 0}
+.ref{font-weight:bold;font-size:16px;overflow-wrap:anywhere;color:#75e5bb}
+.good{color:#55d6a5}
+.warn{color:#ffc66d}
+.bad{color:#ff8585}
+.address{color:#e2e9f2;margin-top:8px;overflow-wrap:anywhere}
+.context{font-size:12px;color:#aab8ca;white-space:pre-wrap;margin-top:8px}
+input[type=text]{width:100%;padding:12px;border-radius:8px;border:1px solid #53647b;background:#101827;color:white;margin-top:8px}
+hr{border:0;border-top:1px solid #405069;margin:15px 0}
 </style>
 </head>
-
 <body>
 
 <h1>CANIAO BOT</h1>
-<p style="text-align:center">Ton assistant de tournée</p>
+<div class="subtitle">Ton assistant de tournée</div>
 
 <div class="panel">
-  <h3>1. Importer la vidéo LDS EPOD</h3>
-  <p class="petit">
-    Enregistre les listes de colis en faisant défiler l'écran,
-    puis importe la vidéo ici.
-  </p>
-
+  <h2>1. Importer la vidéo LDS EPOD</h2>
+  <p class="small">Choisis l'enregistrement d'écran où l'on voit défiler les colis.</p>
   <input id="videoFile" type="file" accept="video/*">
-  <video id="video" controls playsinline hidden></video>
-  <button id="analyser">Analyser toute la vidéo</button>
-  <p id="statut">En attente de la vidéo.</p>
+  <video id="video" controls playsinline></video>
+  <button id="analyzeBtn" onclick="analyserVideo()">Analyser la vidéo</button>
+  <div class="progress"><div id="bar"></div></div>
+  <div id="progressText" class="status">En attente de vidéo.</div>
 </div>
 
 <div class="panel">
-  <h3>2. Résumé de tournée</h3>
-  <p id="resume">0 colis uniques détectés</p>
-  <p class="petit">Capacité prévue : 200 colis</p>
-  <div id="compteurs"></div>
+  <h2>2. Résultat de l'analyse</h2>
+  <div id="summary">Aucune analyse effectuée.</div>
+  <div id="results"></div>
 </div>
 
 <div class="panel">
-  <h3>3. Tous les colis détectés</h3>
-  <div id="liste">Aucun colis détecté.</div>
+  <h2>3. Ajouter un colis manuellement</h2>
+  <input id="manualRef" type="text" placeholder="Référence Cainiao complète">
+  <input id="manualAddress" type="text" placeholder="Adresse du colis">
+  <button onclick="ajouterManuellement()">Ajouter ce colis</button>
 </div>
 
 <div class="panel">
-  <h3>4. Texte OCR brut</h3>
-  <pre id="texteOCR">Aucune analyse effectuée.</pre>
+  <h2>4. Tes colis enregistrés</h2>
+  <div id="savedList">Aucun colis enregistré.</div>
+  <button onclick="exporter()">Exporter les résultats</button>
+  <button onclick="effacer()" style="background:#a94343">Effacer les colis enregistrés</button>
 </div>
 
 <script>
-const videoFile = document.getElementById("videoFile");
-const video = document.getElementById("video");
-const analyser = document.getElementById("analyser");
-const statut = document.getElementById("statut");
-const resume = document.getElementById("resume");
-const liste = document.getElementById("liste");
-const compteurs = document.getElementById("compteurs");
-const texteOCR = document.getElementById("texteOCR");
+const PREFIXE = "ZB032LGG";
 
-const CAPACITE = 200;
-const INTERVALLE = 0.75;
+// Références complètes que tu m'as déjà communiquées.
+// Elles servent de comparaison, pas de preuve que les autres colis
+// ne font pas partie de ta tournée.
+const REFERENCES_CONNues = [
+"ZB032LGG0006199939",
+"ZB032LGG0006187387",
+"ZB032LGG0006202311",
+"ZB032LGG0006193085",
+"ZB032LGG0006202550",
+"ZB032LGG0006198779",
+"ZB032LGG0006200631",
+"ZB032LGG0006200611",
+"ZB032LGG0006191600",
+"ZB032LGG0006186626",
+"ZB032LGG0006153784",
+"ZB032LGG0000268905"
+];
 
+let colis = [];
+let observations = {};
 let worker = null;
-let colis = new Map();
-let texteComplet = "";
 
-videoFile.addEventListener("change", () => {
-  const fichier = videoFile.files[0];
-  if (!fichier) return;
+const video = document.getElementById("video");
+const fileInput = document.getElementById("videoFile");
 
-  video.src = URL.createObjectURL(fichier);
-  video.hidden = false;
-  statut.textContent = "Vidéo chargée. Prête à être analysée.";
+fileInput.addEventListener("change", function(){
+  const file = this.files[0];
+  if(!file) return;
+  video.src = URL.createObjectURL(file);
+  document.getElementById("progressText").textContent =
+    "Vidéo chargée. Tu peux lancer l'analyse.";
 });
 
-function normaliser(texte) {
-  return texte.toUpperCase().replace(/[^A-Z0-9]/g, "");
+function normaliserTexte(s){
+  return (s || "")
+    .toUpperCase()
+    .replace(/[’']/g," ")
+    .replace(/\s+/g," ")
+    .trim();
 }
 
-/*
-  Recherche les références même avec les confusions OCR :
-  ZB / 7B / 78 / Z8 / 780 / 7B8.
-  Les compteurs de l'écran ne correspondent pas à ce format.
-*/
-function extraireReferences(ligne) {
-  const texte = normaliser(ligne);
+// Corrige uniquement quelques confusions OCR fréquentes.
+// On ne transforme jamais un simple nombre à 4 chiffres
+// en référence Cainiao.
+function extraireReference(texte){
+  let t = normaliserTexte(texte).replace(/[\s\-_.]/g,"");
 
-  const regex =
-    /(?:ZB|7B|78|Z8|780|7B8)0?32L(?:GG|G6|6G)([0-9OQIL]{7,12})/g;
+  const motifs = [
+    /(?:7ZB|ZB|7B|Z8|78)0?32L(?:GG|G6|6G)([0-9OQIL]{8,12})/g
+  ];
 
-  const resultats = [];
-  let match;
+  let trouvees = [];
 
-  while ((match = regex.exec(texte)) !== null) {
-    const chiffres = match[1]
-      .replace(/[OQ]/g, "0")
-      .replace(/[IL]/g, "1");
+  for(const motif of motifs){
+    let m;
+    while((m = motif.exec(t)) !== null){
+      let suffixe = m[1]
+        .replace(/[OQ]/g,"0")
+        .replace(/[IL]/g,"1");
 
-    if (!/^[0-9]{7,12}$/.test(chiffres)) continue;
-
-    resultats.push({
-      reference: "ZB032LGG" + chiffres,
-      suffixe: chiffres.slice(-4)
-    });
+      if(suffixe.length === 10 && /^\d{10}$/.test(suffixe)){
+        trouvees.push(PREFIXE + suffixe);
+      }
+    }
   }
 
-  return resultats;
+  return [...new Set(trouvees)];
 }
 
-function trouverStatuts(contexte) {
-  const t = contexte.toLowerCase();
-  const statuts = [];
+function estLigneAdresse(texte){
+  const t = normaliserTexte(texte);
 
-  if (t.includes("address error")) statuts.push("Adresse signalée incorrecte");
-  if (t.includes("incidence")) statuts.push("Incident");
-  if (t.includes("mark fail") || t.includes("mark echec")) {
-    statuts.push("Mark Fail");
-  }
-  if (t.includes("second attempt")) statuts.push("Deuxième tentative");
-  if (t.includes("first attempt")) statuts.push("Première tentative");
-  if (t.includes("troisieme tentative") || t.includes("third attempt")) {
-    statuts.push("Troisième tentative");
-  }
-  if (t.includes("retour a cainiao")) statuts.push("Retour à Cainiao");
-  if (t.includes("home delivery")) statuts.push("Livraison à domicile");
+  const contientCodePostal = /\b[0-9]{4}\b/.test(t);
+  const contientRue = /(STRAAT|STREET|RUE|LAAN|LANE|WEG|WEGEL|PLEIN|SQUARE|KAAI|CHAUSSEE|CHAUSSÉE|AVENUE|BUS|BTE|HOUSE)/i.test(t);
+  const contientNumero = /\b[0-9]{1,4}[A-Z]?\b/.test(t);
 
-  return [...new Set(statuts)];
+  return (contientCodePostal && (contientRue || contientNumero)) ||
+         (contientRue && contientNumero);
 }
 
-function nettoyerContexte(lignes) {
-  return lignes
-    .map(l => l.trim())
-    .filter(Boolean)
-    .filter(l => !/^accueil liste carte$/i.test(l))
-    .join("\n")
-    .slice(0, 900);
-}
+function ajouterObservation(reference, lignes){
+  const texte = lignes.map(l => l.text).join("\n").trim();
+  if(!texte) return;
 
-function enregistrerColis(reference, suffixe, contexte) {
-  if (!colis.has(reference)) {
-    if (colis.size >= CAPACITE) return;
-
-    colis.set(reference, {
-      reference,
-      suffixe,
-      occurrences: 1,
+  if(!observations[reference]){
+    observations[reference] = {
       contextes: [],
-      statuts: []
-    });
+      adresses: []
+    };
   }
 
-  const element = colis.get(reference);
-  element.occurrences++;
+  const obj = observations[reference];
 
-  const propre = nettoyerContexte(contexte.split("\n"));
-
-  if (propre && !element.contextes.includes(propre)) {
-    element.contextes.push(propre);
-
-    // Conserve quelques extraits pour éviter une fiche trop volumineuse.
-    if (element.contextes.length > 8) {
-      element.contextes.shift();
-    }
+  if(!obj.contextes.includes(texte)){
+    obj.contextes.push(texte);
   }
 
-  const nouveauxStatuts = trouverStatuts(contexte);
-
-  for (const s of nouveauxStatuts) {
-    if (!element.statuts.includes(s)) element.statuts.push(s);
-  }
-}
-
-function analyserTexteFrame(texte) {
-  const lignes = texte.split(/\r?\n/);
-
-  for (let i = 0; i < lignes.length; i++) {
-    const references = extraireReferences(lignes[i]);
-
-    if (references.length === 0) continue;
-
-    // Récupère les lignes voisines de la référence :
-    // elles peuvent contenir le nom de rue, le code postal et le statut.
-    const debut = Math.max(0, i - 7);
-    const fin = Math.min(lignes.length, i + 8);
-    const contexte = lignes.slice(debut, fin).join("\n");
-
-    for (const r of references) {
-      enregistrerColis(r.reference, r.suffixe, contexte);
+  for(const ligne of lignes){
+    if(estLigneAdresse(ligne.text)){
+      const adresse = ligne.text.trim();
+      if(adresse && !obj.adresses.includes(adresse)){
+        obj.adresses.push(adresse);
+      }
     }
   }
 }
 
-function afficherColis() {
-  const elements = [...colis.values()];
-
-  resume.textContent =
-    elements.length + " colis uniques détectés";
-
-  const nombre = elements.length;
-  compteurs.innerHTML =
-    "<p>Colis détectés : <strong>" + nombre + "</strong></p>" +
-    "<p>Places restantes : <strong>" +
-    Math.max(0, CAPACITE - nombre) + "</strong></p>";
-
-  liste.innerHTML = "";
-
-  if (!elements.length) {
-    liste.textContent = "Aucun colis détecté.";
+async function analyserVideo(){
+  if(!video.src || !video.duration || !isFinite(video.duration)){
+    alert("Choisis d'abord une vidéo.");
     return;
   }
 
-  elements.sort((a,b) => a.suffixe.localeCompare(b.suffixe));
+  const btn = document.getElementById("analyzeBtn");
+  btn.disabled = true;
+  observations = {};
 
-  for (const c of elements) {
-    const bloc = document.createElement("div");
-    bloc.className = "colis";
+  try{
+    document.getElementById("progressText").textContent =
+      "Préparation de la lecture OCR...";
 
-    const titre = document.createElement("div");
-    titre.innerHTML = "Colis n° <span class='numero'></span>";
-    titre.querySelector(".numero").textContent = c.suffixe;
-    bloc.appendChild(titre);
+    worker = await Tesseract.createWorker("eng");
 
-    const ref = document.createElement("div");
-    ref.className = "ref";
-    ref.textContent = c.reference;
-    bloc.appendChild(ref);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
 
-    if (c.statuts.length) {
-      for (const s of c.statuts) {
-        const badge = document.createElement("div");
-        badge.className = "etat" +
-          (s.includes("incorrecte") ? " erreur" : "");
-        badge.textContent = s;
-        bloc.appendChild(badge);
+    canvas.width = 1280;
+    canvas.height = 900;
+
+    const duree = video.duration;
+    const intervalle = 1.2;
+    const total = Math.ceil(duree / intervalle);
+
+    let frame = 0;
+    let lignesPrecedentes = [];
+
+    for(let temps = 0; temps < duree; temps += intervalle){
+      await allerA(video, temps);
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const resultat = await worker.recognize(canvas);
+      const lignes = (resultat.data.lines || [])
+        .map(l => ({
+          text: (l.text || "").trim(),
+          y: l.bbox ? l.bbox.y0 : 0
+        }))
+        .filter(l => l.text)
+        .sort((a,b) => a.y - b.y);
+
+      const references = [];
+
+      for(let i=0;i<lignes.length;i++){
+        const refs = extraireReference(lignes[i].text);
+        for(const ref of refs){
+          references.push({ref, index:i});
+        }
       }
-    } else {
-      const badge = document.createElement("div");
-      badge.className = "etat";
-      badge.textContent = "Statut à confirmer";
-      bloc.appendChild(badge);
+
+      // Une fiche est prise entre la référence précédente
+      // et la référence actuelle : cela évite de récupérer
+      // automatiquement l'adresse de la fiche suivante.
+      let debut = 0;
+
+      for(const item of references){
+        const bloc = lignes.slice(debut, item.index + 1);
+        ajouterObservation(item.ref, bloc);
+        debut = item.index + 1;
+      }
+
+      frame++;
+      const pct = Math.min(100, Math.round(frame / total * 100));
+      document.getElementById("bar").style.width = pct + "%";
+      document.getElementById("progressText").textContent =
+        "Analyse vidéo : " + pct + "%";
     }
 
-    const details = document.createElement("div");
-    details.className = "adresse";
+    await worker.terminate();
+    worker = null;
 
-    if (c.contextes.length) {
-      details.textContent =
-        "Texte autour du colis :\n" +
-        c.contextes[c.contextes.length - 1];
-    } else {
-      details.textContent = "Adresse non récupérée.";
+    construireResultats();
+
+    document.getElementById("progressText").textContent =
+      "Analyse terminée.";
+
+  }catch(e){
+    console.error(e);
+    document.getElementById("progressText").textContent =
+      "Erreur pendant l'analyse : " + e.message;
+
+    if(worker){
+      try{await worker.terminate()}catch(_){}
+      worker = null;
     }
-
-    bloc.appendChild(details);
-    liste.appendChild(bloc);
   }
+
+  btn.disabled = false;
 }
 
-function attendreSeek() {
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      video.removeEventListener("seeked", termine);
-      reject(new Error("Délai dépassé pendant la lecture."));
-    }, 12000);
-
-    function termine() {
-      clearTimeout(timeout);
+function allerA(media, temps){
+  return new Promise(resolve=>{
+    const cible = Math.min(temps, Math.max(0, media.duration - 0.1));
+    if(Math.abs(media.currentTime - cible) < 0.05){
       resolve();
+      return;
     }
-
-    video.addEventListener("seeked", termine, { once:true });
+    const fin = () => {
+      media.removeEventListener("seeked", fin);
+      resolve();
+    };
+    media.addEventListener("seeked", fin, {once:true});
+    media.currentTime = cible;
   });
 }
 
-async function allerAuTemps(temps) {
-  if (Math.abs(video.currentTime - temps) < 0.03) return;
+function construireResultats(){
+  colis = [];
 
-  const attente = attendreSeek();
-  video.currentTime = temps;
-  await attente;
+  for(const reference of Object.keys(observations).sort()){
+    const obs = observations[reference];
+    const connue = REFERENCES_CONNues.includes(reference);
+
+    const adresses = [...new Set(obs.adresses)];
+    let adresse = "Adresse non identifiée avec certitude";
+
+    if(adresses.length === 1){
+      adresse = adresses[0];
+    }else if(adresses.length > 1){
+      adresse = "Plusieurs adresses possibles : à vérifier";
+    }
+
+    colis.push({
+      reference,
+      adresse,
+      adresses,
+      statut: connue ? "Référence déjà connue" : "Nouvelle référence à confirmer",
+      confirmee: connue,
+      source: "Vidéo LDS EPOD",
+      contextes: obs.contextes
+    });
+  }
+
+  afficherColis();
 }
 
-async function lancerAnalyse() {
-  if (!videoFile.files[0]) {
-    statut.textContent = "Importe d'abord une vidéo.";
+function afficherColis(){
+  const zone = document.getElementById("results");
+  const connus = colis.filter(c=>c.confirmee).length;
+  const nouveaux = colis.filter(c=>!c.confirmee).length;
+
+  document.getElementById("summary").innerHTML =
+    "<p><strong>" + colis.length + "</strong> références complètes détectées</p>" +
+    "<p class='good'>" + connus + " références déjà connues</p>" +
+    "<p class='warn'>" + nouveaux + " nouvelles références à confirmer</p>" +
+    "<p class='small'>Les numéros isolés comme 0088, 0588 ou 2686 ne sont pas acceptés comme références.</p>";
+
+  zone.innerHTML = "";
+
+  if(colis.length === 0){
+    zone.textContent = "Aucune référence complète reconnue.";
     return;
   }
 
-  analyser.disabled = true;
-  colis.clear();
-  texteComplet = "";
-  afficherColis();
-  texteOCR.textContent = "";
+  for(const c of colis){
+    const div = document.createElement("div");
+    div.className = "parcel";
 
-  try {
-    if (!video.readyState || !Number.isFinite(video.duration)) {
-      await new Promise((resolve, reject) => {
-        video.addEventListener("loadedmetadata", resolve, { once:true });
-        video.addEventListener("error", reject, { once:true });
-      });
+    const classe = c.confirmee ? "good" : "warn";
+
+    div.innerHTML =
+      "<div class='ref'></div>" +
+      "<div class='" + classe + "'></div>" +
+      "<div class='address'></div>" +
+      "<div class='small'></div>" +
+      "<div class='context'></div>";
+
+    div.querySelector(".ref").textContent = c.reference;
+    div.children[1].textContent = c.statut;
+    div.querySelector(".address").textContent = c.adresse;
+    div.children[3].textContent = c.adresses.length
+      ? "Lignes d'adresse candidates détectées : " + c.adresses.length
+      : "Aucune adresse candidate trouvée.";
+
+    div.querySelector(".context").textContent =
+      c.contextes.slice(0,2).join("\n---\n").slice(0,1200);
+
+    if(c.adresses.length > 1){
+      const choix = document.createElement("div");
+      choix.className = "context";
+      choix.textContent = "Adresses à examiner :\n" + c.adresses.join("\n");
+      div.appendChild(choix);
     }
 
-    video.pause();
+    const confirmer = document.createElement("button");
+    confirmer.textContent = c.confirmee
+      ? "Référence déjà connue"
+      : "Confirmer que ce colis est à moi";
+    confirmer.disabled = c.confirmee;
 
-    if (!worker) {
-      statut.textContent = "Chargement du moteur OCR...";
-      worker = await Tesseract.createWorker("eng");
-    }
-
-    const canvas = document.createElement("canvas");
-    const contexteCanvas = canvas.getContext("2d");
-
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    if (!canvas.width || !canvas.height) {
-      throw new Error("Impossible de lire les images de cette vidéo.");
-    }
-
-    const duree = video.duration;
-    const total = Math.max(1, Math.ceil(duree / INTERVALLE));
-
-    for (let i = 0; i < total; i++) {
-      const temps = Math.min(i * INTERVALLE, Math.max(0, duree - 0.05));
-
-      await allerAuTemps(temps);
-
-      contexteCanvas.drawImage(
-        video, 0, 0, canvas.width, canvas.height
-      );
-
-      const resultat = await worker.recognize(canvas);
-      const texte = resultat.data.text || "";
-
-      texteComplet +=
-        "\n\n--- Image " + temps.toFixed(2) + " s ---\n" + texte;
-
-      analyserTexteFrame(texte);
+    confirmer.onclick = ()=>{
+      c.confirmee = true;
+      c.statut = "Confirmée manuellement";
       afficherColis();
+    };
 
-      texteOCR.textContent = texteComplet;
+    div.appendChild(confirmer);
+    zone.appendChild(div);
+  }
 
-      statut.textContent =
-        "Analyse vidéo : " + (i + 1) + " / " + total +
-        "\nColis uniques : " + colis.size +
-        "\nCapacité : " + CAPACITE;
+  afficherEnregistres();
+}
 
-      await new Promise(resolve => setTimeout(resolve, 0));
-    }
+function ajouterManuellement(){
+  const ref = document.getElementById("manualRef").value
+    .toUpperCase().replace(/\s/g,"").trim();
+  const adresse = document.getElementById("manualAddress").value.trim();
 
-    statut.textContent =
-      "Analyse terminée : " + colis.size +
-      " colis uniques détectés.";
+  if(!/^ZB032LGG\d{10}$/.test(ref)){
+    alert("Entre une référence Cainiao complète : ZB032LGG suivi de 10 chiffres.");
+    return;
+  }
 
-    afficherColis();
-    texteOCR.textContent = texteComplet;
+  if(colis.some(c=>c.reference===ref)){
+    alert("Cette référence existe déjà.");
+    return;
+  }
 
-  } catch (e) {
-    statut.textContent = "Erreur : " + e.message;
-  } finally {
-    analyser.disabled = false;
+  colis.push({
+    reference:ref,
+    adresse:adresse || "Adresse non renseignée",
+    adresses:adresse ? [adresse] : [],
+    statut:"Ajout manuel à vérifier",
+    confirmee:true,
+    source:"Ajout manuel",
+    contextes:[]
+  });
+
+  enregistrer();
+  afficherColis();
+
+  document.getElementById("manualRef").value="";
+  document.getElementById("manualAddress").value="";
+}
+
+function enregistrer(){
+  try{
+    localStorage.setItem("caniao_colis",JSON.stringify(colis));
+  }catch(e){}
+}
+
+function afficherEnregistres(){
+  const zone = document.getElementById("savedList");
+  try{
+    localStorage.setItem("caniao_colis",JSON.stringify(colis));
+  }catch(e){}
+
+  if(!colis.length){
+    zone.textContent = "Aucun colis enregistré.";
+    return;
+  }
+
+  zone.innerHTML="";
+  for(const c of colis){
+    const p=document.createElement("div");
+    p.className="parcel";
+    const r=document.createElement("div");
+    r.className="ref";
+    r.textContent=c.reference;
+    const a=document.createElement("div");
+    a.className="address";
+    a.textContent=c.adresse;
+    p.append(r,a);
+    zone.appendChild(p);
   }
 }
 
-analyser.addEventListener("click", lancerAnalyse);
-</script>
+function exporter(){
+  if(!colis.length){
+    alert("Aucun colis à exporter.");
+    return;
+  }
 
+  const contenu = JSON.stringify(colis,null,2);
+  const blob = new Blob([contenu],{type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="caniao-tournee.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function effacer(){
+  if(!confirm("Effacer tous les colis enregistrés ?")) return;
+  colis=[];
+  observations={};
+  localStorage.removeItem("caniao_colis");
+  document.getElementById("results").innerHTML="";
+  document.getElementById("summary").textContent="Aucune analyse effectuée.";
+  afficherEnregistres();
+}
+
+try{
+  const anciens = JSON.parse(localStorage.getItem("caniao_colis") || "[]");
+  if(Array.isArray(anciens)) colis=anciens;
+  afficherEnregistres();
+}catch(e){}
+</script>
 </body>
 </html>

@@ -17,6 +17,7 @@ video{width:100%;margin-top:12px;border-radius:10px}
 .small{color:#b8c2d1;font-size:13px}
 .parcel{background:#29364b;padding:12px;border-radius:9px;margin:8px 0;overflow-wrap:anywhere}
 #ocrText{white-space:pre-wrap;overflow-wrap:anywhere;background:#111a29;padding:12px;border-radius:8px;min-height:60px}
+.success{color:#55d6a5}
 .warning{color:#ffbd59}
 </style>
 </head>
@@ -27,17 +28,22 @@ video{width:100%;margin-top:12px;border-radius:10px}
 
 <div class="card">
 <h2>🎥 Importer la vidéo LDS EPOD</h2>
-<p class="small">Enregistre ton écran pendant que tu fais défiler les colis dans LDS EPOD, puis sélectionne la vidéo.</p>
+<p class="small">Enregistre ton écran pendant que tu fais défiler les colis dans LDS EPOD.</p>
 <input id="videoFile" type="file" accept="video/*">
 <video id="preview" controls playsinline hidden></video>
 <p id="videoStatus" class="small">Aucune vidéo sélectionnée.</p>
-<button id="analyzeBtn" disabled onclick="analyzeVideo()">🔎 Analyser la vidéo</button>
+<button id="analyzeBtn" disabled>🔎 Analyser la vidéo</button>
 <p id="progress" class="small"></p>
 </div>
 
 <div class="card">
+<h2>📦 Numéros Cainiao reconnus</h2>
+<p class="small">Références de cette tournée : 8 colis.</p>
+<div id="recognized"></div>
+</div>
+
+<div class="card">
 <h2>📝 Texte détecté dans la vidéo</h2>
-<p class="small">Les textes lus par l'OCR apparaîtront ici. Il faudra ensuite identifier les numéros et les adresses.</p>
 <div id="ocrText">En attente d'une analyse.</div>
 </div>
 
@@ -50,7 +56,7 @@ video{width:100%;margin-top:12px;border-radius:10px}
 <option value="gps">GPS suspect</option>
 <option value="incomplete">Adresse incomplète</option>
 </select>
-<button onclick="addParcel()">Ajouter le colis</button>
+<button id="addBtn">Ajouter le colis</button>
 <div id="parcels"></div>
 </div>
 
@@ -61,9 +67,22 @@ video{width:100%;margin-top:12px;border-radius:10px}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
 <script>
+const parcelReferences = [
+"ZB032LGG0006199939",
+"ZB032LGG0006187387",
+"ZB032LGG0006202311",
+"ZB032LGG0006193085",
+"ZB032LGG0006202550",
+"ZB032LGG0006198779",
+"ZB032LGG0006200631",
+"ZB032LGG0006200611"
+];
+
 let parcels = JSON.parse(localStorage.getItem("caniaoParcels") || "[]");
 let selectedVideo = null;
+let recognized = [];
 
 const videoInput = document.getElementById("videoFile");
 const preview = document.getElementById("preview");
@@ -75,10 +94,15 @@ function save(){
 }
 
 function addParcel(){
- const number=document.getElementById("number").value.trim();
+ const number=document.getElementById("number").value.trim().toUpperCase();
  const address=document.getElementById("address").value.trim();
  const status=document.getElementById("status").value;
- if(!number || !address){alert("Ajoute le numéro et l'adresse.");return;}
+
+ if(!number || !address){
+  alert("Ajoute le numéro et l'adresse.");
+  return;
+ }
+
  parcels.push({number,address,status});
  document.getElementById("number").value="";
  document.getElementById("address").value="";
@@ -88,30 +112,74 @@ function addParcel(){
 function render(){
  const area=document.getElementById("parcels");
  area.innerHTML="";
+
  parcels.forEach(p=>{
   const div=document.createElement("div");
   div.className="parcel";
-  const label=p.status==="incomplete"?"⚠️ Adresse incomplète":p.status==="gps"?"📍 GPS suspect":"À vérifier";
+  const label=p.status==="incomplete"?"⚠️ Adresse incomplète":
+              p.status==="gps"?"📍 GPS suspect":"À vérifier";
   div.textContent=p.number+" — "+p.address+" — "+label;
   area.appendChild(div);
  });
 }
-render();
+
+function renderRecognized(){
+ const area=document.getElementById("recognized");
+ area.innerHTML="";
+
+ if(!recognized.length){
+  area.textContent="Aucun numéro reconnu pour le moment.";
+  return;
+ }
+
+ recognized.forEach(ref=>{
+  const div=document.createElement("div");
+  div.className="parcel";
+  div.innerHTML="<span class='success'>✓ Référence retrouvée</span><br>"+ref;
+  area.appendChild(div);
+ });
+}
+
+function findParcelReferences(text){
+ const found=[];
+ const detected=text.match(/[Z7]B032LGG\d{10}/gi)||[];
+
+ detected.forEach(raw=>{
+  const normalized=raw.toUpperCase().replace(/^7/,"Z");
+  const suffix=normalized.slice(-7);
+
+  const match=parcelReferences.find(ref=>ref.slice(-7)===suffix);
+
+  if(match && !found.includes(match)){
+   found.push(match);
+  }
+ });
+
+ return found;
+}
 
 videoInput.addEventListener("change",function(){
  const file=this.files[0];
  if(!file)return;
+
  selectedVideo=file;
  preview.src=URL.createObjectURL(file);
  preview.hidden=false;
  analyzeBtn.disabled=false;
- document.getElementById("videoStatus").textContent="Vidéo sélectionnée : "+file.name;
+
+ document.getElementById("videoStatus").textContent=
+ "Vidéo sélectionnée : "+file.name;
+
  document.getElementById("ocrText").textContent="Prête à être analysée.";
 });
 
 function waitForSeek(video){
- return new Promise(resolve=>{
-  video.addEventListener("seeked",resolve,{once:true});
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>reject(new Error("Lecture vidéo trop lente.")),10000);
+  video.addEventListener("seeked",()=>{
+   clearTimeout(timeout);
+   resolve();
+  },{once:true});
  });
 }
 
@@ -119,13 +187,15 @@ async function analyzeVideo(){
  if(!selectedVideo)return;
 
  if(!window.Tesseract){
-  alert("Le moteur OCR n'a pas chargé. Vérifie ta connexion Internet et recharge la page.");
+  alert("Le moteur OCR n'a pas chargé. Vérifie ta connexion Internet.");
   return;
  }
 
  analyzeBtn.disabled=true;
+
  const output=document.getElementById("ocrText");
  const progress=document.getElementById("progress");
+
  output.textContent="";
  progress.textContent="Préparation de la lecture...";
 
@@ -134,27 +204,37 @@ async function analyzeVideo(){
  let canvas=document.createElement("canvas");
  let ctx=canvas.getContext("2d");
 
+ recognized=[];
+
  try{
-  await new Promise(resolve=>{
-   if(preview.readyState>=1 && preview.duration)resolve();
-   else preview.addEventListener("loadedmetadata",resolve,{once:true});
+  await new Promise((resolve,reject)=>{
+   if(preview.readyState>=1 && preview.duration){
+    resolve();
+   }else{
+    preview.addEventListener("loadedmetadata",resolve,{once:true});
+    preview.addEventListener("error",()=>reject(new Error("Vidéo illisible.")),{once:true});
+   }
   });
 
-  if(!Number.isFinite(preview.duration) || preview.duration<=0){
+  if(!Number.isFinite(preview.duration)||preview.duration<=0){
    throw new Error("Durée de vidéo impossible à lire.");
   }
 
   canvas.width=preview.videoWidth;
   canvas.height=preview.videoHeight;
 
+  if(!canvas.width||!canvas.height){
+   throw new Error("Dimensions vidéo introuvables.");
+  }
+
   worker=await Tesseract.createWorker("fra");
 
-  const duration=preview.duration;
   const interval=2;
-  const total=Math.ceil(duration/interval);
+  const total=Math.ceil(preview.duration/interval);
 
   for(let i=0;i<total;i++){
-   const time=Math.min(i*interval,Math.max(0,duration-0.1));
+   const time=Math.min(i*interval,Math.max(0,preview.duration-0.1));
+
    preview.currentTime=time;
    await waitForSeek(preview);
 
@@ -165,25 +245,45 @@ async function analyzeVideo(){
 
    if(text){
     results.push("Image à "+Math.floor(time)+" secondes :\n"+text);
+
+    const matches=findParcelReferences(text);
+    matches.forEach(ref=>{
+     if(!recognized.includes(ref)){
+      recognized.push(ref);
+     }
+    });
    }
 
-   progress.textContent="Analyse : "+Math.min(i+1,total)+" / "+total+" images";
+   renderRecognized();
+
+   progress.textContent=
+    "Analyse : "+(i+1)+" / "+total+" images — "+
+    recognized.length+" références retrouvées";
+
    output.textContent=results.join("\n\n--------------------\n\n");
   }
 
   if(!results.length){
-   output.textContent="Aucun texte détecté. Essaie une vidéo plus nette.";
+   output.textContent="Aucun texte détecté.";
   }
 
-  progress.textContent="Analyse terminée. Vérifie les textes détectés.";
+  progress.textContent=
+   "Analyse terminée : "+recognized.length+" références retrouvées.";
+
  }catch(error){
   progress.textContent="Erreur pendant l'analyse.";
-  output.textContent="Impossible de terminer la lecture : "+error.message;
+  output.textContent="Erreur : "+error.message;
  }finally{
   if(worker)await worker.terminate();
   analyzeBtn.disabled=false;
  }
 }
+
+document.getElementById("addBtn").addEventListener("click",addParcel);
+analyzeBtn.addEventListener("click",analyzeVideo);
+
+render();
+renderRecognized();
 </script>
 
 </body>

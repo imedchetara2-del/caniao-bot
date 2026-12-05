@@ -1,0 +1,156 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#111827">
+<title>CANIAO BOT</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111827;color:white;font-family:Arial,sans-serif;padding:20px}
+header{text-align:center;padding:20px 0}
+h1{color:#38bdf8;font-size:30px;margin:5px}
+.subtitle{color:#9ca3af}
+.card{background:#1f2937;padding:18px;border-radius:15px;margin:15px 0}
+input,select,button{width:100%;padding:13px;border-radius:9px;border:0;margin:7px 0;font-size:16px}
+input,select{background:#374151;color:white}
+button{background:#0284c7;color:white;font-weight:bold}
+button.secondary{background:#4b5563}
+.parcel{background:#374151;padding:12px;border-radius:9px;margin:8px 0}
+.small{color:#9ca3af;font-size:13px}
+#status{color:#7dd3fc}
+</style>
+</head>
+<body>
+<header>
+<h1>🤖 CANIAO BOT</h1>
+<p class="subtitle">Ton assistant de tournée Cainiao</p>
+<p class="small">CANIAO BOT conseille, toi tu décides.</p>
+</header>
+
+<div class="card">
+<h2>➕ Ajouter un colis</h2>
+<input id="numero" placeholder="Numéro du colis">
+<input id="adresse" placeholder="Adresse complète">
+<select id="probleme">
+<option value="ok">Adresse à vérifier</option>
+<option value="gps">GPS suspect</option>
+<option value="incomplet">Adresse incomplète</option>
+</select>
+<button onclick="ajouter()">Ajouter le colis</button>
+</div>
+
+<div class="card">
+<h2>📦 Mes colis</h2>
+<div id="liste">Aucun colis ajouté.</div>
+</div>
+
+<div class="card">
+<h2>⚠️ Points à vérifier</h2>
+<div id="alertes">Aucune alerte.</div>
+</div>
+
+<div class="card">
+<h2>🔊 Assistant vocal</h2>
+<button onclick="parler()">Lire les conseils</button>
+<button class="secondary" onclick="speechStop()">Arrêter la voix</button>
+<p id="status">Assistant prêt.</p>
+</div>
+
+<div class="card">
+<h2>🏁 Destination finale</h2>
+<p>2 rue Jules Van Dendriessche, Tourcoing</p>
+<p class="small">Destination de fin de tournée enregistrée.</p>
+</div>
+
+<script>
+let colis=[];
+try{colis=JSON.parse(localStorage.getItem("caniao_colis")||"[]")}catch(e){colis=[]}
+
+function sauvegarder(){
+localStorage.setItem("caniao_colis",JSON.stringify(colis));
+afficher();
+}
+
+function ajouter(){
+let numero=document.getElementById("numero").value.trim();
+let adresse=document.getElementById("adresse").value.trim();
+let probleme=document.getElementById("probleme").value;
+
+if(!numero||!adresse){
+alert("Ajoute le numéro du colis et son adresse.");
+return;
+}
+if(colis.some(c=>c.numero===numero)){
+alert("Ce numéro de colis existe déjà.");
+return;
+}
+colis.push({numero,adresse,probleme});
+document.getElementById("numero").value="";
+document.getElementById("adresse").value="";
+sauvegarder();
+}
+
+function afficher(){
+let liste=document.getElementById("liste");
+let alertes=document.getElementById("alertes");
+liste.innerHTML="";
+alertes.innerHTML="";
+if(colis.length===0){
+liste.textContent="Aucun colis ajouté.";
+alertes.textContent="Aucune alerte.";
+return;
+}
+colis.forEach((c,i)=>{
+let nom=c.probleme==="gps"?"GPS suspect":c.probleme==="incomplet"?"Adresse incomplète":"À vérifier";
+let div=document.createElement("div");
+div.className="parcel";
+let titre=document.createElement("strong");
+titre.textContent="Colis "+c.numero;
+let adresse=document.createElement("p");
+adresse.textContent=c.adresse;
+let statut=document.createElement("p");
+statut.className="small";
+statut.textContent=nom;
+let supprimer=document.createElement("button");
+supprimer.className="secondary";
+supprimer.textContent="Supprimer";
+supprimer.onclick=()=>{colis.splice(i,1);sauvegarder()};
+div.append(titre,adresse,statut,supprimer);
+liste.appendChild(div);
+if(c.probleme!=="ok"){
+let a=document.createElement("div");
+a.className="parcel";
+a.textContent="Colis "+c.numero+" : "+nom;
+alertes.appendChild(a);
+}
+});
+if(!alertes.children.length)alertes.textContent="Aucune alerte.";
+}
+
+function parler(){
+if(!("speechSynthesis" in window)){
+alert("La lecture vocale n'est pas disponible dans ce navigateur.");
+return;
+}
+speechStop();
+let texte=colis.length+" colis enregistrés. ";
+colis.filter(c=>c.probleme!=="ok").forEach(c=>{
+texte+="Attention, colis "+c.numero+", "+(c.probleme==="gps"?"position GPS suspecte. ":"adresse incomplète. ");
+});
+if(!colis.length)texte="Aucun colis enregistré pour le moment.";
+let voix=new SpeechSynthesisUtterance(texte);
+voix.lang="fr-FR";
+speechSynthesis.speak(voix);
+document.getElementById("status").textContent="Lecture en cours.";
+voix.onend=()=>document.getElementById("status").textContent="Assistant prêt.";
+}
+function speechStop(){
+if("speechSynthesis" in window)speechSynthesis.cancel();
+document.getElementById("status").textContent="Lecture arrêtée.";
+}
+afficher();
+</script>
+</body>
+</html>

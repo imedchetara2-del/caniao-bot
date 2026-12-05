@@ -82,24 +82,16 @@ hr{border:0;border-top:1px solid #52647a;margin:16px 0}
 <div class="panel">
 <h2>5. GPS et vérification de l'adresse</h2>
 <p class="small">Choisis un colis pour vérifier son adresse dans Apple Plans et enregistrer son GPS.</p>
-
 <select id="choixGPS"></select>
-
 <hr>
 <h2>Vérifier l'adresse avec Apple Plans</h2>
-<p class="small">Ouvre l'adresse dans Apple Plans. Vérifie la rue, le numéro de maison, la boîte, le code postal et la ville.</p>
 <button onclick="ouvrirAdresseApplePlans()">Ouvrir l'adresse dans Apple Plans</button>
-
 <div id="etatAdresse" class="status">Aucune vérification effectuée.</div>
-
 <button onclick="confirmerAdresseVerifiee()">Confirmer : adresse correcte</button>
 <button class="danger" onclick="signalerAdresseIncorrecte()">Signaler : adresse incorrecte</button>
-
 <p class="small">La confirmation est manuelle : CANIAO BOT ne lit pas automatiquement les résultats affichés dans Apple Plans.</p>
-
 <hr>
 <h2>Enregistrer le point GPS</h2>
-<p class="small">Colle des coordonnées GPS ou un lien Apple Plans contenant des coordonnées.</p>
 <textarea id="gpsSaisi" placeholder="Exemple : 51,18867° N, 3,14411° E"></textarea>
 <button onclick="previsualiserGPS()">Lire les coordonnées</button>
 <div id="apercuGPS" class="status">Aucune coordonnée lue.</div>
@@ -131,8 +123,6 @@ hr{border:0;border-top:1px solid #52647a;margin:16px 0}
 <script>
 "use strict";
 
-/* DONNÉES */
-
 const CLE_COLIS="caniao_colis";
 const CLE_VIERGE="caniao_tour_vierge";
 const CLE_OCR="caniao_ocr_texte";
@@ -159,8 +149,6 @@ let workerOCR=null;
 let videoURL=null;
 let dernierTexteOCR="";
 
-/* OUTILS */
-
 function echapper(v){
 return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
 }
@@ -175,6 +163,7 @@ return colis.find(c=>c.reference===ref);
 
 function charger(){
 let anciens=[];
+
 try{
 anciens=JSON.parse(localStorage.getItem(CLE_COLIS)||"[]");
 if(!Array.isArray(anciens))anciens=[];
@@ -210,11 +199,11 @@ c.ocrTrouve=!!c.ocrTrouve;
 c.adresseStatut=c.adresseStatut||"Non vérifiée";
 c.sequence=c.sequence||null;
 });
+
 sauvegarder();
 afficherColis();
+afficherResultatsOCR();
 }
-
-/* NOUVELLE TOURNEE */
 
 function nouvelleTournee(){
 if(!confirm("Effacer tous les colis, GPS et résultats OCR de cette tournée ?"))return;
@@ -240,8 +229,6 @@ document.getElementById("correspondanceQR").innerHTML="";
 
 afficherColis();
 }
-
-/* AFFICHAGE */
 
 function classeColis(c){
 if(c.adresseStatut==="Incorrecte — correction nécessaire")return "red";
@@ -285,6 +272,9 @@ verificationAdresse="<span class='warn'>Non vérifiée</span>";
 const proposition=c.ocrChamps?.adresse?.valeur
 ?`<p class="warn">Adresse proposée par OCR : ${echapper(c.ocrChamps.adresse.valeur)}</p>`:"";
 
+const statutOCR=(c.nomStatutOCR||c.telephoneStatutOCR||c.adresseStatutOCR)
+?"<p class='warn'>Certaines informations OCR restent à confirmer.</p>":"";
+
 return `<div class="card ${classeColis(c)}">
 <h3>${i+1}. ${echapper(c.reference)}</h3>
 <p><b>Client :</b> ${echapper(c.nom||"Non renseigné")}</p>
@@ -295,6 +285,7 @@ return `<div class="card ${classeColis(c)}">
 <p>${gps} — ${c.gps?echapper(c.gps.lat.toFixed(5)+", "+c.gps.lon.toFixed(5)):"Aucune coordonnée"}</p>
 <p><b>OCR :</b> ${c.ocrTrouve?"Référence détectée":"Pas encore détectée"}</p>
 ${proposition}
+${statutOCR}
 <p><b>Ordre CANIAO :</b> ${c.sequence?"N° "+c.sequence:"Pas encore attribué"}</p>
 <button class="secondary" onclick="selectionnerGPS('${echapper(c.reference)}')">Choisir ce colis</button>
 <button class="secondary" onclick="ouvrirAdressePourColis('${echapper(c.reference)}')">Vérifier dans Apple Plans</button>
@@ -316,8 +307,6 @@ s.innerHTML='<option value="">Choisir un colis</option>'+colis.map(c=>
 if(colis.some(c=>c.reference===ancienne))s.value=ancienne;
 }
 
-/* SELECTION */
-
 function selectionnerGPS(ref){
 document.getElementById("choixGPS").value=ref;
 const c=trouverColis(ref);
@@ -332,8 +321,6 @@ c.adresseStatut==="Vérifiée par l'utilisateur"
 }
 document.getElementById("gpsSaisi").focus();
 }
-
-/* AJOUT / MODIFICATION */
 
 function ajouterColis(){
 const reference=document.getElementById("nouvelleReference").value.trim().toUpperCase();
@@ -395,7 +382,7 @@ sauvegarder();
 afficherColis();
 }
 
-/* APPLE PLANS — VERIFICATION MANUELLE */
+/* APPLE PLANS */
 
 function ouvrirAdressePourColis(ref){
 document.getElementById("choixGPS").value=ref;
@@ -433,13 +420,7 @@ const c=trouverColis(ref);
 if(!c)return alert("Choisis d'abord un colis.");
 if(!c.adresse)return alert("Adresse manquante.");
 
-const confirmation=confirm(
-"As-tu vérifié cette adresse dans Apple Plans ?\n\n"+
-c.adresse+
-"\n\nConfirmer que la rue, le numéro, la boîte et la ville correspondent ?"
-);
-
-if(!confirmation)return;
+if(!confirm("As-tu vérifié cette adresse dans Apple Plans ?\n\n"+c.adresse+"\n\nConfirmer que la rue, le numéro, la boîte et la ville correspondent ?"))return;
 
 c.adresseStatut="Vérifiée par l'utilisateur";
 c.dateVerificationAdresse=new Date().toISOString();
@@ -448,8 +429,7 @@ sauvegarder();
 afficherColis();
 
 document.getElementById("etatAdresse").innerHTML=
-"<span class='ok'>Adresse confirmée par toi.</span><br>"+
-echapper(c.adresse);
+"<span class='ok'>Adresse confirmée par toi.</span><br>"+echapper(c.adresse);
 }
 
 function signalerAdresseIncorrecte(){
@@ -490,16 +470,13 @@ let lat,lon;
 if(m){
 lat=Number(m[1].replace(",","."));
 lon=Number(m[3].replace(",","."));
-
 if(m[2].toUpperCase()==="S")lat=-Math.abs(lat);
 if(m[2].toUpperCase()==="N")lat=Math.abs(lat);
 if(m[4].toUpperCase()==="W")lon=-Math.abs(lon);
 if(m[4].toUpperCase()==="E")lon=Math.abs(lon);
 }else{
 const n=t.replace(/[°]/g," ").match(/-?\d{1,3}(?:[.,]\d+)?/g);
-
 if(!n||n.length<2)return null;
-
 lat=Number(n[0].replace(",","."));
 lon=Number(n[1].replace(",","."));
 }
@@ -520,10 +497,8 @@ zone.innerHTML="<span class='bad'>Coordonnées non reconnues.</span>";
 return;
 }
 
-zone.innerHTML=
-"<span class='ok'>Coordonnées lues :</span><br>"+
-coordonneesEnAttente.lat.toFixed(6)+", "+
-coordonneesEnAttente.lon.toFixed(6);
+zone.innerHTML="<span class='ok'>Coordonnées lues :</span><br>"+
+coordonneesEnAttente.lat.toFixed(6)+", "+coordonneesEnAttente.lon.toFixed(6);
 }
 
 function confirmerGPS(){
@@ -531,7 +506,6 @@ const ref=document.getElementById("choixGPS").value;
 const c=trouverColis(ref);
 
 if(!c)return alert("Choisis un colis.");
-
 if(!coordonneesEnAttente)previsualiserGPS();
 if(!coordonneesEnAttente)return alert("Coordonnées invalides.");
 
@@ -545,13 +519,11 @@ c.statutGPS="Confirmé par l'utilisateur";
 sauvegarder();
 afficherColis();
 
-document.getElementById("apercuGPS").innerHTML=
-"<span class='ok'>GPS enregistré pour "+echapper(ref)+"</span>";
-
+document.getElementById("apercuGPS").innerHTML="<span class='ok'>GPS enregistré pour "+echapper(ref)+"</span>";
 coordonneesEnAttente=null;
 }
 
-/* VIDÉO */
+/* VIDEO */
 
 document.getElementById("videoInput").addEventListener("change",e=>{
 const f=e.target.files[0];
@@ -569,7 +541,7 @@ v.load();
 document.getElementById("etatOCR").textContent="Vidéo chargée : "+f.name;
 });
 
-/* OCR — REFERENCES */
+/* OCR */
 
 function normaliserOCR(t){
 return String(t||"").toUpperCase().replace(/[\s\r\n\t]/g,"");
@@ -584,14 +556,13 @@ const propre=normaliserOCR(t).replace(/[72]B(?=032LGG)/g,"ZB");
 return [...new Set(propre.match(/ZB[A-Z0-9]{16}/g)||[])];
 }
 
-/* OCR — CLASSIFICATION */
-
 function nettoyerLigne(t){
 return String(t||"").replace(/\s+/g," ").trim();
 }
 
 function estStatutOuTexteTechnique(t){
-return /\b(FIRST ATTEMPT|SECOND ATTEMPT|THIRD ATTEMPT|HOME DELIVERY|DELIVERY ROUTE|ROUTE DE|RETOUR|CAINIAO|INCIDENCE|INCIDENT|SORTIE|FAILED|DELIVERED|SUCCESS|LIVRAISON|ASSIGNE|A FAIRE|ECHOUER)\b/i.test(t);
+return /\b(FIRST ATTEMPT|SECOND ATTEMPT|THIRD ATTEMPT|HOME DELIVERY|DELIVERY ROUTE|ROUTE DE|RETOUR|CAINIAO|INCIDENCE|INCIDENT|SORTIE|FAILED|DELIVERED|SUCCESS|LIVRAISON|ASSIGNE|A FAIRE|ECHOUER|ADDRESS ERROR|DOIVENT ETRE RENVOYES|DISPATCHEUR|FLANDRE OCCIDENTALE|VLAAMS GEWEST)\b/i.test(t)
+||/ZB[A-Z0-9]{10,}/i.test(t);
 }
 
 function extraireStatut(t){
@@ -623,58 +594,34 @@ if(chiffres.length>=9&&chiffres.length<=12)return m[0].trim();
 return "";
 }
 
-function estLigneRue(t){
-if(!t||t.length<4)return false;
-
-if(/\b\d{1,4}[A-Za-z]?\b/.test(t)&&/[A-Za-zÀ-ÿ]/.test(t)&&!/\b\d{4}\b/.test(t)){
-return !estStatutOuTexteTechnique(t);
-}
-
-return false;
-}
-
-function estLigneVilleCode(t){
-return /\b\d{4}\b/.test(t)&&/[A-Za-zÀ-ÿ]/.test(t);
-}
-
 function extraireAdresse(lignes){
 const propres=lignes.map(nettoyerLigne).filter(Boolean);
-let rueIndex=-1,villeIndex=-1;
 
-for(let i=0;i<propres.length;i++){
-if(estLigneRue(propres[i])){
-rueIndex=i;
-break;
-}
-}
+const ligneRue=propres.find(t=>{
+if(estStatutOuTexteTechnique(t))return false;
+if(/\b\d{4}\b/.test(t))return false;
+if(/ZB[A-Z0-9]{10,}/i.test(t))return false;
 
-for(let i=0;i<propres.length;i++){
-if(estLigneVilleCode(propres[i])){
-villeIndex=i;
-break;
-}
-}
+return /[A-Za-zÀ-ÿ]{3,}/.test(t)&&
+/\b\d{1,4}[A-Za-z]?(?:\s*(?:bus|boite|bte)\s*\w+)?\b/i.test(t);
+});
 
-if(rueIndex>=0&&villeIndex>=0){
-const rue=propres[rueIndex];
-const ville=propres[villeIndex];
+const ligneVille=propres.find(t=>{
+if(estStatutOuTexteTechnique(t))return false;
+if(/ZB[A-Z0-9]{10,}/i.test(t))return false;
 
-if(rue!==ville)return rue+", "+ville;
-}
+return /\b\d{4}\b/.test(t)&&/[A-Za-zÀ-ÿ]{3,}/.test(t);
+});
 
-if(villeIndex>=0){
-const ligne=propres[villeIndex];
+if(!ligneRue||!ligneVille||ligneRue===ligneVille)return "";
 
-if(/\b\d{4}\b/.test(ligne)&&/\b[A-Za-zÀ-ÿ]{3,}/.test(ligne)){
-return ligne;
-}
-}
-
-return "";
+return ligneRue+", "+ligneVille;
 }
 
 function extraireNom(lignes,telephone,adresse){
-const exclus=/\b(FIRST|SECOND|THIRD|ATTEMPT|HOME|DELIVERY|ROUTE|SORTIE|INCIDENT|INCIDENCE|RETOUR|CAINIAO|FAILED|SUCCESS|DELIVERED|ASSIGNE|LIVRAISON|ECHOUER)\b/i;
+const exclus=/\b(FIRST|SECOND|THIRD|ATTEMPT|HOME|DELIVERY|ROUTE|SORTIE|INCIDENT|INCIDENCE|RETOUR|CAINIAO|FAILED|SUCCESS|DELIVERED|ASSIGNE|LIVRAISON|ECHOUER|ADDRESS|ERROR|DOIVENT|RENVOYES|DISPATCHEUR|FLANDRE|VLAAMS|GEWEST)\b/i;
+
+const candidats=[];
 
 for(const ligne of lignes){
 const t=nettoyerLigne(ligne);
@@ -686,15 +633,19 @@ if(/\b\d{4}\b/.test(t))continue;
 if(/ZB[A-Z0-9]{10,}/i.test(t))continue;
 if(/^[+\d\s()./-]+$/.test(t))continue;
 if(t.length<6||t.length>55)continue;
-if(!/[A-Za-zÀ-ÿ]{2,}\s+[A-Za-zÀ-ÿ]{2,}/.test(t))continue;
 
-return t.replace(/^[&©®]+\s*/,"").trim();
+const mots=t.replace(/^[&©®]+\s*/,"").trim().split(/\s+/);
+
+if(mots.length<2||mots.length>5)continue;
+if(!mots.every(m=>/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*$/.test(m)))continue;
+
+candidats.push(mots.join(" "));
 }
 
-return "";
+return candidats[0]||"";
 }
 
-/* GROUPER LES LIGNES PAR REFERENCE */
+/* REGROUPEMENT DES LIGNES PAR REFERENCE */
 
 function traiterImageOCR(data){
 const lignes=(data.lines||[])
@@ -748,7 +699,35 @@ champs:{nom,telephone,adresse,statut,texte}
 return resultats;
 }
 
-/* ENREGISTREMENT OCR */
+/* STOCKAGE DES CANDIDATS */
+
+function enregistrerCandidat(c,cle,valeur){
+valeur=nettoyerLigne(valeur);
+if(!valeur)return;
+
+c.ocrChamps=c.ocrChamps||{};
+
+const ancien=c.ocrChamps[cle];
+
+if(!ancien){
+c.ocrChamps[cle]={valeur,occurrences:1};
+return;
+}
+
+if(ancien.valeur===valeur){
+ancien.occurrences=(ancien.occurrences||1)+1;
+return;
+}
+
+ancien.autres=ancien.autres||[];
+const existant=ancien.autres.find(x=>x.valeur===valeur);
+
+if(existant){
+existant.occurrences=(existant.occurrences||1)+1;
+}else{
+ancien.autres.push({valeur,occurrences:1});
+}
+}
 
 function enregistrerResultatOCR(resultat){
 let c=trouverColis(resultat.reference);
@@ -771,33 +750,100 @@ colis.push(c);
 }
 
 c.ocrTrouve=true;
-c.ocrChamps=c.ocrChamps||{};
 c.dernierTexteOCR=resultat.champs.texte;
 
 ["nom","telephone","adresse","statut"].forEach(cle=>{
-const valeur=nettoyerLigne(resultat.champs[cle]);
-if(!valeur)return;
-
-const ancien=c.ocrChamps[cle];
-
-if(!ancien){
-c.ocrChamps[cle]={valeur,occurrences:1};
-}else if(ancien.valeur===valeur){
-ancien.occurrences=(ancien.occurrences||1)+1;
-}else{
-ancien.autres=ancien.autres||[];
-
-const existant=ancien.autres.find(x=>x.valeur===valeur);
-
-if(existant)existant.occurrences++;
-else ancien.autres.push({valeur,occurrences:1});
-}
+enregistrerCandidat(c,cle,resultat.champs[cle]);
 });
 
 sauvegarder();
 }
 
-/* AFFICHAGE DES RESULTATS OCR */
+/* VALIDATION DES CANDIDATS */
+
+function candidatsOCR(champ){
+if(!champ)return [];
+
+return [
+{valeur:champ.valeur,occurrences:champ.occurrences||1},
+...(champ.autres||[])
+].filter(x=>x&&x.valeur)
+.sort((a,b)=>(b.occurrences||1)-(a.occurrences||1));
+}
+
+function nomValideOCR(nom){
+if(!nom||nom.length<6||nom.length>55)return false;
+if(estStatutOuTexteTechnique(nom))return false;
+if(/\b\d{4}\b/.test(nom))return false;
+if(/ZB[A-Z0-9]{10,}/i.test(nom))return false;
+
+const mots=nom.trim().split(/\s+/);
+
+return mots.length>=2&&mots.length<=5&&
+mots.every(m=>/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*$/.test(m));
+}
+
+function telephoneValideOCR(tel){
+if(!tel)return false;
+const chiffres=tel.replace(/\D/g,"");
+return chiffres.length>=9&&chiffres.length<=12;
+}
+
+function adresseValideOCR(adresse){
+if(!adresse)return false;
+if(/ZB[A-Z0-9]{10,}/i.test(adresse))return false;
+if(/FLANDRE OCCIDENTALE|VLAAMS GEWEST/i.test(adresse))return false;
+
+const code=adresse.match(/\b\d{4}\b/);
+const numero=/[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ' -]*\s+\d{1,4}[A-Za-z]?\b/.test(adresse);
+
+return !!code&&numero;
+}
+
+/* TRANSFERT PRUDENT VERS LES FICHES */
+
+function appliquerOCRPrudent(){
+let modifications=0;
+
+colis.forEach(c=>{
+const ch=c.ocrChamps||{};
+
+const noms=candidatsOCR(ch.nom).filter(x=>nomValideOCR(x.valeur));
+const telephones=candidatsOCR(ch.telephone).filter(x=>telephoneValideOCR(x.valeur));
+const adresses=candidatsOCR(ch.adresse).filter(x=>adresseValideOCR(x.valeur));
+const statuts=candidatsOCR(ch.statut);
+
+if(!c.nom&&noms.length){
+c.nom=noms[0].valeur;
+c.nomStatutOCR="À confirmer";
+modifications++;
+}
+
+if(!c.telephone&&telephones.length){
+c.telephone=telephones[0].valeur;
+c.telephoneStatutOCR="À confirmer";
+modifications++;
+}
+
+if(!c.adresse&&adresses.length){
+c.adresse=adresses[0].valeur;
+c.adresseStatut="Non vérifiée";
+c.adresseStatutOCR="À confirmer";
+modifications++;
+}
+
+if((!c.statut||c.statut==="À vérifier")&&statuts.length){
+c.statut=statuts[0].valeur;
+c.statutOCR="À confirmer";
+modifications++;
+}
+});
+
+sauvegarder();
+return modifications;
+}
+
+/* AFFICHAGE OCR */
 
 function afficherResultatsOCR(){
 const zone=document.getElementById("resultatsOCR");
@@ -813,11 +859,10 @@ const champs=c.ocrChamps||{};
 
 function proposition(cle,label){
 const p=champs[cle];
-
 if(!p||!p.valeur)return "";
 
 const autres=(p.autres||[]).map(x=>
-`<p class="warn">Autre lecture : ${echapper(typeof x==="string"?x:x.valeur)}</p>`
+`<p class="warn">Autre lecture : ${echapper(typeof x==="string"?x:x.valeur)} (${x.occurrences||1} lecture(s))</p>`
 ).join("");
 
 return `<p><b>${label} :</b> ${echapper(p.valeur)} <span class="small">(${p.occurrences||1} lecture(s))</span></p>${autres}`;
@@ -840,18 +885,23 @@ if(!c)return;
 
 const ch=c.ocrChamps||{};
 
-const nom=ch.nom?.valeur||"";
-const tel=ch.telephone?.valeur||"";
-const adresse=ch.adresse?.valeur||"";
-const statut=ch.statut?.valeur||"";
+const noms=candidatsOCR(ch.nom).filter(x=>nomValideOCR(x.valeur));
+const telephones=candidatsOCR(ch.telephone).filter(x=>telephoneValideOCR(x.valeur));
+const adresses=candidatsOCR(ch.adresse).filter(x=>adresseValideOCR(x.valeur));
+const statuts=candidatsOCR(ch.statut);
+
+const nom=noms[0]?.valeur||"";
+const tel=telephones[0]?.valeur||"";
+const adresse=adresses[0]?.valeur||"";
+const statut=statuts[0]?.valeur||"";
 
 const choix=confirm(
 "Référence : "+ref+
 "\nNom proposé : "+(nom||"Non détecté")+
 "\nTéléphone : "+(tel||"Non détecté")+
-"\nAdresse : "+(adresse||"Non détectée")+
+"\nAdresse fiable proposée : "+(adresse||"Aucune adresse assez fiable")+
 "\nStatut : "+(statut||"Non détecté")+
-"\n\nAppliquer les propositions ?"
+"\n\nAppliquer les propositions valides ?"
 );
 
 if(!choix)return;
@@ -859,11 +909,13 @@ if(!choix)return;
 if(nom){
 if(!c.nom)c.nom=nom;
 else if(c.nom!==nom&&confirm("Remplacer le nom déjà enregistré (« "+c.nom+" ») par « "+nom+" » ?"))c.nom=nom;
+c.nomStatutOCR="À confirmer";
 }
 
 if(tel){
 if(!c.telephone)c.telephone=tel;
 else if(c.telephone!==tel&&confirm("Remplacer le téléphone déjà enregistré ?"))c.telephone=tel;
+c.telephoneStatutOCR="À confirmer";
 }
 
 if(adresse){
@@ -874,9 +926,13 @@ c.adresseStatut="Non vérifiée";
 c.adresse=adresse;
 c.adresseStatut="Non vérifiée";
 }
+c.adresseStatutOCR="À confirmer";
 }
 
-if(statut&&(!c.statut||c.statut==="À vérifier"))c.statut=statut;
+if(statut&&(!c.statut||c.statut==="À vérifier")){
+c.statut=statut;
+c.statutOCR="À confirmer";
+}
 
 sauvegarder();
 afficherColis();
@@ -936,7 +992,6 @@ video.currentTime=temps;
 
 await new Promise(resolve=>{
 let fini=false;
-
 const terminer=()=>{
 if(!fini){
 fini=true;
@@ -968,7 +1023,11 @@ await attendre(10);
 
 localStorage.setItem(CLE_OCR,dernierTexteOCR);
 
-etat.innerHTML="<span class='ok'>Analyse terminée : "+refs.size+" référence(s) détectée(s).</span>";
+const modifications=appliquerOCRPrudent();
+
+etat.innerHTML="<span class='ok'>Analyse terminée : "+refs.size+
+" référence(s) détectée(s). "+modifications+
+" champ(s) renseigné(s) par OCR, à confirmer.</span>";
 
 afficherResultatsOCR();
 afficherColis();
@@ -984,12 +1043,9 @@ bouton.disabled=false;
 /* SCANNER QR */
 
 async function ouvrirScanner(){
-if(typeof Html5Qrcode==="undefined"){
-return alert("Lecteur QR indisponible.");
-}
+if(typeof Html5Qrcode==="undefined")return alert("Lecteur QR indisponible.");
 
 document.getElementById("lecteurQR").classList.remove("hidden");
-
 if(scannerQR)return;
 
 scannerQR=new Html5Qrcode("lecteurQR");
@@ -1070,7 +1126,6 @@ ${colis.map(c=>`<option value="${echapper(c.reference)}">${echapper(c.reference)
 
 function validerCorrespondanceQR(){
 const c=trouverColis(document.getElementById("choixManuelQR").value);
-
 if(!c)return alert("Choisis un colis.");
 
 attribuerNumeroSequence(c,window.contenuQRTemporaire||"");

@@ -1,231 +1,186 @@
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CANIAO BOT</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
-body{background:#101827;color:white;font-family:Arial;padding:16px;margin:0}
-h1{text-align:center;color:#39d6a0}
-.card{background:#1d2b40;padding:15px;border-radius:13px;margin:13px 0}
-button,input,select{width:100%;padding:13px;margin-top:10px;box-sizing:border-box;border:0;border-radius:8px}
-button{background:#39d6a0;font-weight:bold;font-size:16px}
-video{width:100%;margin-top:12px;border-radius:9px}
-.item{background:#293c53;padding:10px;border-radius:8px;margin:7px 0;overflow-wrap:anywhere}
-small{color:#bdc9d8}
+body{font-family:Arial;background:#101827;color:white;padding:16px}
+h1{color:#55d6a5}
+button{background:#18a878;color:white;border:0;padding:13px;border-radius:9px;margin:6px 0;width:100%;font-size:16px}
+video{width:100%;margin-top:10px}
+.card{background:#202d40;padding:12px;border-radius:10px;margin:8px 0;overflow-wrap:anywhere}
+small{color:#b8c5d6}
 </style>
 </head>
 <body>
 
-<h1>CANIAO BOT 🤖</h1>
-<p style="text-align:center">Analyse complète de tournée</p>
+<h1>CANIAO BOT</h1>
+<p>Importe l'enregistrement vidéo de ta tournée LDS EPOD.</p>
 
-<div class="card">
-<h3>1. Enregistrement LDS EPOD</h3>
-<input type="file" id="file" accept="video/*">
+<input id="file" type="file" accept="video/*">
 <video id="video" controls playsinline></video>
-<button id="start">Analyser toute la vidéo</button>
-<p id="status">En attente de vidéo.</p>
-</div>
 
-<div class="card">
-<h3>2. Résumé de tournée</h3>
-<h2 id="count">0 colis détectés</h2>
-<p>Capacité prévue : 200 colis</p>
-<div id="statusCounts"></div>
-</div>
+<button onclick="analyser()">Analyser toute la vidéo</button>
 
-<div class="card">
-<h3>3. Tous les colis détectés</h3>
-<div id="numbers"></div>
-</div>
+<p id="status">En attente de vidéo</p>
+<h2>Colis détectés : <span id="count">0</span> / 200</h2>
+<div id="results"></div>
 
-<div class="card">
-<h3>4. Texte OCR brut</h3>
-<div id="ocr" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
-</div>
+<h2>Scanner les QR codes</h2>
+<p>La lecture des QR codes complets sera ajoutée à l'étape suivante. Les 4 derniers chiffres serviront à reconnaître les colis.</p>
+
+<button onclick="exporter()">Exporter les 4 derniers chiffres</button>
 
 <script>
-const video=document.getElementById("video");
 const file=document.getElementById("file");
-const statusBox=document.getElementById("status");
-const numbers=document.getElementById("numbers");
-const ocr=document.getElementById("ocr");
+const video=document.getElementById("video");
+const statusText=document.getElementById("status");
+const results=document.getElementById("results");
+const count=document.getElementById("count");
 
-const MAX=200;
-const parcels=new Map();
-
-const statuses=[
-"Assigné","À faire","Réussi",
-"Échec","Incident","Livraison"
-];
+let colis=new Map();
 
 file.onchange=()=>{
- const f=file.files[0];
- if(!f)return;
- video.src=URL.createObjectURL(f);
- statusBox.textContent="Vidéo chargée.";
+ if(file.files[0]){
+  video.src=URL.createObjectURL(file.files[0]);
+  statusText.textContent="Vidéo chargée";
+ }
 };
 
-function normalize(s){
+function nettoyerOCR(s){
  return s.toUpperCase()
- .replace(/[ＯО]/g,"0")
- .replace(/[Ｉ|]/g,"1")
- .replace(/[\s\-_.:]/g,"");
+  .replace(/[.\s:_-]/g,"")
+  .replace(/[^A-Z0-9]/g,"");
 }
 
-// Recherche des références Cainiao dans le texte OCR.
-// On garde les numéros bruts pour vérification.
-function extract(text,time){
- const clean=normalize(text);
- const pattern=/[Z7][B8]032LGG[0-9OQIL]{7,12}/g;
- const matches=clean.match(pattern)||[];
+function extraireNumeros(texte){
+ const lignes=texte.toUpperCase().split(/\n/);
+ const trouves=[];
 
- for(const raw of matches){
-  let ref=raw
-   .replace(/^7B/,"ZB")
-   .replace(/^ZB832/,"ZB032")
-   .replace(/[OQ]/g,"0")
-   .replace(/[IL|]/g,"1");
+ for(const ligne of lignes){
+  const s=nettoyerOCR(ligne);
 
-  if(!/^ZB032LGG\d{7,12}$/.test(ref))continue;
+  // Tolère les confusions OCR fréquentes au début.
+  const regex=/[Z7][B8]032L[G6]G[0-9OQIL]{7,12}/g;
+  let m;
 
-  let status="Non déterminé";
-  const upper=text.toUpperCase();
+  while((m=regex.exec(s))!==null){
+   let numero=m[0]
+    .replace(/^7/,"Z")
+    .replace(/^Z8/,"ZB")
+    .replace(/O/g,"0")
+    .replace(/[Q]/g,"0")
+    .replace(/[IL]/g,"1");
 
-  // Statut seulement si un libellé est visible dans la même image.
-  for(const s of statuses){
-   if(upper.includes(s.normalize("NFD").replace(/[\u0300-\u036f]/g,""))){
-    status=s;
-    break;
+   const quatreDerniers=numero.slice(-4);
+
+   if(/^[0-9]{4}$/.test(quatreDerniers)){
+    trouves.push(quatreDerniers);
+   }
+  }
+ }
+
+ return [...new Set(trouves)];
+}
+
+function afficher(){
+ count.textContent=colis.size;
+ results.innerHTML="";
+
+ for(const [numero,info] of colis){
+  const div=document.createElement("div");
+  div.className="card";
+  div.innerHTML="<b>Colis : "+numero+"</b><br><small>Détecté "+info.vues+" fois dans la vidéo</small>";
+  results.appendChild(div);
+ }
+}
+
+function attendreSeek(){
+ return new Promise(resolve=>{
+  const termine=()=>resolve();
+  video.addEventListener("seeked",termine,{once:true});
+  setTimeout(resolve,1500);
+ });
+}
+
+async function analyser(){
+ if(!video.src){
+  alert("Choisis d'abord une vidéo.");
+  return;
+ }
+
+ colis.clear();
+ afficher();
+
+ statusText.textContent="Démarrage OCR...";
+ const worker=await Tesseract.createWorker("eng");
+ const canvas=document.createElement("canvas");
+ const ctx=canvas.getContext("2d");
+
+ const duree=video.duration;
+ if(!Number.isFinite(duree)||duree<=0){
+  statusText.textContent="Durée vidéo impossible à lire.";
+  await worker.terminate();
+  return;
+ }
+
+ const pas=0.75;
+ const total=Math.ceil(duree/pas);
+
+ for(let i=0;i<total;i++){
+  const t=Math.min(i*pas,duree-0.05);
+  video.currentTime=t;
+  await attendreSeek();
+
+  canvas.width=video.videoWidth;
+  canvas.height=video.videoHeight;
+
+  if(!canvas.width||!canvas.height)continue;
+
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+
+  const resultat=await worker.recognize(canvas);
+  const numeros=extraireNumeros(resultat.data.text||"");
+
+  for(const numero of numeros){
+   if(colis.has(numero)){
+    colis.get(numero).vues++;
+   }else if(colis.size<200){
+    colis.set(numero,{vues:1});
    }
   }
 
-  if(!parcels.has(ref) && parcels.size<MAX){
-   parcels.set(ref,{
-    number:ref,
-    status:status,
-    frames:[time]
-   });
-  }else if(parcels.has(ref)){
-   const p=parcels.get(ref);
-   if(!p.frames.includes(time))p.frames.push(time);
-   if(status!=="Non déterminé")p.status=status;
-  }
+  statusText.textContent=
+   "Analyse : "+(i+1)+"/"+total+
+   " images · "+colis.size+" colis uniques";
+
+  afficher();
  }
- render();
+
+ await worker.terminate();
+ statusText.textContent=
+  "Analyse terminée : "+colis.size+" colis uniques détectés.";
 }
 
-function render(){
- numbers.innerHTML="";
- const counts={};
- for(const s of statuses)counts[s]=0;
- counts["Non déterminé"]=0;
-
- [...parcels.values()].forEach((p,i)=>{
-  counts[p.status]=(counts[p.status]||0)+1;
-  const div=document.createElement("div");
-  div.className="item";
-  div.innerHTML="<b>Colis "+(i+1)+"</b><br>"+
-   p.number+"<br><small>Statut détecté : "+
-   p.status+" | Images : "+p.frames.length+"</small>";
-  numbers.appendChild(div);
- });
-
- document.getElementById("count").textContent=
-  parcels.size+" colis uniques détectés";
-
- document.getElementById("statusCounts").innerHTML=
-  Object.entries(counts).map(([s,n])=>
-   "<div>"+s+" : <b>"+n+"</b></div>"
-  ).join("");
-}
-
-function seek(t){
- return new Promise(resolve=>{
-  let finished=false;
-  const done=()=>{
-   if(finished)return;
-   finished=true;
-   video.removeEventListener("seeked",done);
-   clearTimeout(timer);
-   resolve();
-  };
-  const timer=setTimeout(done,3000);
-  video.addEventListener("seeked",done);
-  video.currentTime=t;
- });
-}
-
-async function analyze(){
- if(!video.src||!video.duration){
-  statusBox.textContent="Importe une vidéo d'abord.";
-  return;
- }
- if(!window.Tesseract){
-  statusBox.textContent="OCR indisponible. Vérifie Internet.";
+function exporter(){
+ if(!colis.size){
+  alert("Aucun colis à exporter.");
   return;
  }
 
- document.getElementById("start").disabled=true;
- parcels.clear();
- ocr.textContent="";
- render();
-
- let worker;
- try{
-  statusBox.textContent="Chargement OCR...";
-  worker=await Tesseract.createWorker("eng");
-
-  const canvas=document.createElement("canvas");
-  const ctx=canvas.getContext("2d");
-  canvas.width=1800;
-  canvas.height=1200;
-
-  let all="";
-  const duration=video.duration;
-
-  // Analyse à intervalles rapprochés.
-  for(let t=0;t<duration;t+=0.75){
-   statusBox.textContent=
-    "Analyse "+Math.floor(t)+"/"+
-    Math.floor(duration)+" secondes — "+
-    parcels.size+" colis.";
-
-   await seek(Math.min(t,duration-0.05));
-
-   const ratio=Math.min(
-    canvas.width/video.videoWidth,
-    canvas.height/video.videoHeight
-   );
-   const w=video.videoWidth*ratio;
-   const h=video.videoHeight*ratio;
-
-   ctx.fillStyle="white";
-   ctx.fillRect(0,0,canvas.width,canvas.height);
-   ctx.drawImage(video,(canvas.width-w)/2,
-    (canvas.height-h)/2,w,h);
-
-   const result=await worker.recognize(canvas);
-   all+="\n--- Image "+t.toFixed(2)+" s ---\n"+result.data.text;
-   extract(result.data.text,t.toFixed(2));
-   ocr.textContent=all.slice(-20000);
-  }
-
-  statusBox.textContent="Analyse terminée : "+
-   parcels.size+" colis uniques détectés.";
-
- }catch(e){
-  statusBox.textContent="Erreur OCR : "+e.message;
- }finally{
-  if(worker)await worker.terminate();
-  document.getElementById("start").disabled=false;
- }
+ const texte=[...colis.keys()].join("\n");
+ const blob=new Blob([texte],{type:"text/plain"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;
+ a.download="caniao-bot-colis.txt";
+ a.click();
+ URL.revokeObjectURL(url);
 }
-
-document.getElementById("start").onclick=analyze;
-render();
 </script>
+
 </body>
 </html>

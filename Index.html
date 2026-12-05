@@ -2,303 +2,451 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CANIAO BOT</title>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 18px;
-      background: #101827;
-      color: white;
-      font-family: Arial, sans-serif;
-    }
-    h1 { color: #43d9a3; text-align: center; }
-    .panel {
-      background: #1d2a3d;
-      border-radius: 14px;
-      padding: 15px;
-      margin: 14px 0;
-    }
-    button, input {
-      width: 100%;
-      padding: 14px;
-      margin-top: 10px;
-      border: 0;
-      border-radius: 9px;
-      font-size: 16px;
-    }
-    button {
-      background: #43d9a3;
-      color: #10251e;
-      font-weight: bold;
-    }
-    button:disabled { opacity: .5; }
-    video { width: 100%; border-radius: 10px; margin-top: 12px; }
-    .resultat {
-      padding: 10px;
-      margin: 7px 0;
-      background: #293a50;
-      border-radius: 8px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .numero { color: #43d9a3; font-size: 20px; font-weight: bold; }
-    .petit { color: #bdc9d8; font-size: 13px; }
-    #statut { color: #ffd166; white-space: pre-wrap; }
-    pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      background: #0b1220;
-      padding: 10px;
-      border-radius: 8px;
-      max-height: 300px;
-      overflow: auto;
-      font-size: 12px;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CANIAO BOT</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#101827;color:white;font-family:Arial,sans-serif}
+h1{text-align:center;color:#43d9a3}
+.panel{background:#1d2a3d;border-radius:14px;padding:15px;margin:14px 0}
+button,input{width:100%;padding:14px;margin-top:10px;border:0;border-radius:9px;font-size:16px}
+button{background:#43d9a3;color:#10251e;font-weight:bold}
+button:disabled{opacity:.5}
+video{width:100%;border-radius:10px;margin-top:12px}
+.petit{color:#bdc9d8;font-size:13px}
+#statut{color:#ffd166;white-space:pre-wrap}
+.fiche{background:#293a50;padding:13px;border-radius:10px;margin:12px 0}
+.fiche h4{color:#43d9a3;margin:0 0 10px}
+.fiche p{margin:7px 0;overflow-wrap:anywhere}
+.badge{display:inline-block;padding:5px 8px;border-radius:6px;background:#42536a;font-size:12px}
+.ok{color:#43d9a3}
+.warning{color:#ffd166}
+.danger{color:#ff8585}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:10px;border-radius:8px;max-height:300px;overflow:auto;font-size:12px}
+details{margin-top:10px}
+summary{cursor:pointer;color:#bdc9d8}
+</style>
 </head>
+
 <body>
 
-  <h1>CANIAO BOT</h1>
-  <p style="text-align:center">Ton assistant de tournée</p>
+<h1>CANIAO BOT</h1>
+<p style="text-align:center">Ton assistant de tournée</p>
 
-  <div class="panel">
-    <h3>1. Importer l'enregistrement LDS EPOD</h3>
-    <p class="petit">Filme les listes en faisant défiler les colis dans LDS EPOD, puis importe la vidéo ici.</p>
-    <input id="videoFile" type="file" accept="video/*">
-    <video id="video" controls playsinline hidden></video>
-    <button id="analyser">Analyser toute la vidéo</button>
-    <p id="statut">En attente de la vidéo.</p>
-  </div>
+<div class="panel">
+<h3>1. Importer l'enregistrement LDS EPOD</h3>
+<p class="petit">Filme les fiches en faisant défiler les colis dans LDS EPOD, puis importe la vidéo.</p>
+<input id="videoFile" type="file" accept="video/*">
+<video id="video" controls playsinline hidden></video>
+<button id="analyser">Analyser toute la vidéo</button>
+<p id="statut">En attente de la vidéo.</p>
+</div>
 
-  <div class="panel">
-    <h3>2. Résumé de tournée</h3>
-    <p id="resume">0 colis uniques détectés</p>
-    <div id="liste"></div>
-  </div>
+<div class="panel">
+<h3>2. Résumé de tournée</h3>
+<p id="resume">0 colis détecté</p>
+<div id="compteurs"></div>
+</div>
 
-  <div class="panel">
-    <h3>3. Texte reconnu par OCR</h3>
-    <p class="petit">Contrôle les références reconnues dans la vidéo.</p>
-    <pre id="texteOCR">Aucune analyse effectuée.</pre>
-  </div>
+<div class="panel">
+<h3>3. Fiches des colis</h3>
+<p class="petit">Les informations incertaines sont signalées pour vérification.</p>
+<div id="liste"></div>
+</div>
+
+<div class="panel">
+<h3>4. Texte reconnu par OCR</h3>
+<pre id="texteOCR">Aucune analyse effectuée.</pre>
+</div>
 
 <script>
-const videoFile = document.getElementById("videoFile");
-const video = document.getElementById("video");
-const analyser = document.getElementById("analyser");
-const statut = document.getElementById("statut");
-const resume = document.getElementById("resume");
-const liste = document.getElementById("liste");
-const texteOCR = document.getElementById("texteOCR");
+const videoFile=document.getElementById("videoFile");
+const video=document.getElementById("video");
+const analyser=document.getElementById("analyser");
+const statut=document.getElementById("statut");
+const resume=document.getElementById("resume");
+const compteurs=document.getElementById("compteurs");
+const liste=document.getElementById("liste");
+const texteOCR=document.getElementById("texteOCR");
 
-let colis = new Map();
-let worker = null;
-let texteComplet = "";
+let colis=new Map();
+let worker=null;
+let texteComplet="";
 
-// Charge la vidéo
-videoFile.addEventListener("change", () => {
-  const fichier = videoFile.files[0];
-  if (!fichier) return;
+videoFile.addEventListener("change",()=>{
+  const fichier=videoFile.files[0];
+  if(!fichier)return;
 
-  video.src = URL.createObjectURL(fichier);
-  video.hidden = false;
-  statut.textContent = "Vidéo chargée. Tu peux lancer l'analyse.";
+  video.src=URL.createObjectURL(fichier);
+  video.hidden=false;
+  statut.textContent="Vidéo chargée. Tu peux lancer l'analyse.";
 });
 
-// Corrige les confusions OCR fréquentes dans les chiffres
-function corrigerChiffres(texte) {
-  return texte
-    .replace(/[OQ]/g, "0")
-    .replace(/[IL|]/g, "1")
-    .replace(/S/g, "5")
-    .replace(/B/g, "8");
+// Normalisation des caractères OCR
+function normaliser(texte){
+  return (texte||"")
+    .toUpperCase()
+    .replace(/[\s\-_.:=]/g,"")
+    .replace(/[^A-Z0-9]/g,"");
 }
 
-// Détecte une référence Cainiao et extrait ses 4 derniers chiffres.
-// On vérifie d'abord la structure de la référence pour éviter
-// de prendre les compteurs de l'en-tête ou des numéros quelconques.
-function extraireNumeros(texte) {
-  const lignes = (texte || "").toUpperCase().split(/\n+/);
-  const trouves = new Map();
+// Reconnaissance des références Cainiao
+function extraireNumeros(texte){
+  const lignes=(texte||"").toUpperCase().split(/\n+/);
+  const trouves=new Map();
 
-  for (const ligne of lignes) {
-    const compact = ligne.replace(/[^A-Z0-9]/g, "");
+  const regex=/(?:ZB|7B|BZ|7ZB|Z8|78|7Z|B)0?32[LI1](?:GG|G6|6G|66)[0-9OQIL]{6,12}/g;
 
-    // Variantes possibles de ZB et de la partie centrale,
-    // notamment les confusions entre L, 1, G et 6.
-    const regex =
-      /(?:ZB|7B|BZ|7ZB|Z8|78|7Z)0?32[LI1](?:GG|G6|6G|66)[0-9OQIL]{6,12}/g;
+  for(const ligne of lignes){
+    const compact=normaliser(ligne);
+    const references=compact.match(regex)||[];
 
-    const references = compact.match(regex) || [];
+    for(const reference of references){
+      const corrigee=reference
+        .replace(/[OQ]/g,"0")
+        .replace(/[IL]/g,"1");
 
-    for (const reference of references) {
-      const corrigee = reference
-        .replace(/[OQ]/g, "0")
-        .replace(/[IL]/g, "1");
+      const suffixe=corrigee.slice(-4);
 
-      const suffixe = corrigee.slice(-4);
+      if(/^[0-9]{4}$/.test(suffixe)){
+        const referenceFinale="ZB032LGG"+corrigee.slice(-10);
 
-      if (/^[0-9]{4}$/.test(suffixe)) {
-        trouves.set(suffixe, reference);
+        if(!trouves.has(suffixe)){
+          trouves.set(suffixe,{
+            suffixe,
+            reference:referenceFinale,
+            lectureCorrigee:reference!==referenceFinale
+          });
+        }
       }
     }
   }
 
-  return [...trouves.entries()].map(([suffixe, reference]) => ({
-    suffixe,
-    reference
-  }));
+  return [...trouves.values()];
 }
 
-// Affiche les colis détectés
-function afficherColis() {
-  liste.innerHTML = "";
+// Recherche du téléphone
+function trouverTelephone(lignes){
+  for(const ligne of lignes){
+    const match=ligne.match(/(?:\+32|0)\s*[\d\s().-]{8,16}/);
+    if(match){
+      const numero=match[0].replace(/[^\d+]/g,"");
+      if(numero.length>=9)return numero;
+    }
+  }
+  return "";
+}
 
-  const numeros = [...colis.keys()].sort();
+// Recherche du nom dans les lignes proches de la référence
+function trouverNom(lignes){
+  for(let i=0;i<Math.min(lignes.length,5);i++){
+    let ligne=lignes[i].trim();
 
-  resume.textContent =
-    numeros.length + " colis uniques détectés";
+    if(!ligne)continue;
+    if(/ZB|7B|GG000|^\+?32|^0\d{8,}/i.test(ligne))continue;
+    if(/Home Delivery|Address Error|INCIDENCE|Retour|tentative/i.test(ligne))continue;
 
-  for (const numero of numeros) {
-    const element = document.createElement("div");
-    element.className = "resultat";
+    ligne=ligne.replace(/^[&2©@]+\s*/,"").trim();
 
-    const gauche = document.createElement("span");
-    gauche.textContent = "Colis";
+    if(/^[A-ZÀ-ÿ][A-ZÀ-ÿa-zà-ÿ '-]{3,}$/.test(ligne)){
+      return ligne;
+    }
+  }
+  return "";
+}
 
-    const droite = document.createElement("span");
-    droite.className = "numero";
-    droite.textContent = numero;
+// Recherche d'une adresse dans les lignes proches
+function trouverAdresse(lignes){
+  const motsAdresse=/straat|straat|laan|steenweg|weg|rue|avenue|boulevard|boterbloem|ter elststraat|kasteelstraat|opsomlaan|sterrestraat|torhoutsesteenweg|stationsstraat|sint-janstraat/i;
 
-    element.append(gauche, droite);
-    liste.appendChild(element);
+  for(let i=0;i<lignes.length;i++){
+    if(motsAdresse.test(lignes[i])){
+      let adresse=lignes[i].trim();
+
+      // Ajoute éventuellement la ligne suivante si elle contient
+      // une suite d'adresse ou un code postal.
+      if(i+1<lignes.length &&
+         (/\b\d{4}\b/.test(lignes[i+1]) ||
+          /flandre|vlaams|west-vlaanderen|region flamande/i.test(lignes[i+1]))){
+        adresse+=" "+lignes[i+1].trim();
+      }
+
+      return adresse;
+    }
+  }
+  return "";
+}
+
+// Recherche du statut
+function trouverStatut(texte){
+  if(/INCIDENCE/i.test(texte))return "Incident";
+  if(/Retour\s*[àa4]\s*Cainiao/i.test(texte))return "Retour à Cainiao";
+  if(/Address Error|Adresse incorrecte/i.test(texte))return "Erreur d'adresse";
+  if(/Adresse Remarque/i.test(texte))return "Adresse à contrôler";
+  if(/Troisième tentative|Troisi[eè]me tentative/i.test(texte))return "Troisième tentative";
+  if(/Second Attempt/i.test(texte))return "Deuxième tentative";
+  if(/First Attempt/i.test(texte))return "Première tentative";
+  return "Statut non reconnu";
+}
+
+// Enregistre les informations trouvées autour d'une référence.
+// Les champs ne sont complétés que si une information est disponible.
+function enregistrerFiche(reference,texte){
+  const lignes=texte.split(/\n+/).map(l=>l.trim()).filter(Boolean);
+
+  const position=lignes.findIndex(l=>
+    normaliser(l).includes(normaliser(reference.reference))
+  );
+
+  const contexte=position>=0
+    ? lignes.slice(Math.max(0,position-5),Math.min(lignes.length,position+9))
+    : lignes;
+
+  const bloc=contexte.join("\n");
+  const nom=trouverNom(contexte.slice(0,Math.min(5,contexte.length)));
+  const telephone=trouverTelephone(contexte);
+  const adresse=trouverAdresse(contexte);
+  const statutTrouve=trouverStatut(bloc);
+
+  if(!colis.has(reference.suffixe)){
+    if(colis.size>=200)return;
+
+    colis.set(reference.suffixe,{
+      suffixe:reference.suffixe,
+      reference:reference.reference,
+      nom:"",
+      telephone:"",
+      adresse:"",
+      statut:"",
+      occurrences:0,
+      lectureCorrigee:reference.lectureCorrigee,
+      preuves:[],
+      alerte:"Informations à vérifier"
+    });
+  }
+
+  const fiche=colis.get(reference.suffixe);
+  fiche.occurrences++;
+
+  if(nom && !fiche.nom)fiche.nom=nom;
+  if(telephone && !fiche.telephone)fiche.telephone=telephone;
+  if(adresse && !fiche.adresse)fiche.adresse=adresse;
+
+  if(statutTrouve!=="Statut non reconnu"){
+    if(!fiche.statut || fiche.statut==="Statut non reconnu"){
+      fiche.statut=statutTrouve;
+    }
+  }
+
+  // Garde une trace des passages OCR pour vérification.
+  if(fiche.preuves.length<5 && !fiche.preuves.includes(texte)){
+    fiche.preuves.push(texte);
+  }
+
+  actualiserAlerte(fiche);
+}
+
+// Évalue les informations disponibles sans inventer de données
+function actualiserAlerte(fiche){
+  const alertes=[];
+
+  if(!fiche.nom)alertes.push("Nom non reconnu");
+  if(!fiche.telephone)alertes.push("Téléphone non reconnu");
+  if(!fiche.adresse)alertes.push("Adresse non reconnue");
+
+  if(fiche.adresse && /kasteelstraat/i.test(fiche.adresse) &&
+     !/\d+\s*(?:bus|,)/i.test(fiche.adresse)){
+    alertes.push("Numéro de maison à confirmer");
+  }
+
+  if(fiche.statut==="Incident" || fiche.statut==="Retour à Cainiao"){
+    alertes.push("Incident à traiter");
+  }
+
+  if(fiche.statut==="Erreur d'adresse" ||
+     fiche.statut==="Adresse à contrôler"){
+    alertes.push("Adresse signalée par LDS EPOD");
+  }
+
+  fiche.alerte=alertes.length?alertes.join(" • "):"Informations extraites — à vérifier";
+}
+
+// Affichage des fiches
+function afficherColis(){
+  liste.innerHTML="";
+
+  const elements=[...colis.values()].sort((a,b)=>
+    a.suffixe.localeCompare(b.suffixe)
+  );
+
+  resume.textContent=elements.length+" colis uniques détectés / capacité maximale 200";
+
+  const incidents=elements.filter(c=>
+    c.statut==="Incident"||c.statut==="Retour à Cainiao"
+  ).length;
+
+  const incomplets=elements.filter(c=>
+    !c.adresse||/numéro de maison à confirmer/i.test(c.alerte)
+  ).length;
+
+  compteurs.textContent=
+    incidents+" incident(s) • "+incomplets+" adresse(s) à vérifier";
+
+  for(const c of elements){
+    const fiche=document.createElement("div");
+    fiche.className="fiche";
+
+    const titre=document.createElement("h4");
+    titre.textContent="Colis "+c.suffixe;
+    fiche.appendChild(titre);
+
+    function ajouter(label,valeur){
+      const p=document.createElement("p");
+      const strong=document.createElement("strong");
+      strong.textContent=label+" : ";
+      p.appendChild(strong);
+      p.appendChild(document.createTextNode(valeur||"Non reconnu"));
+      fiche.appendChild(p);
+    }
+
+    ajouter("Référence",c.reference);
+    ajouter("Nom",c.nom);
+    ajouter("Téléphone",c.telephone);
+    ajouter("Adresse",c.adresse);
+    ajouter("Statut",c.statut);
+
+    const alerte=document.createElement("p");
+    alerte.className="warning";
+    alerte.textContent="Contrôle : "+c.alerte;
+    fiche.appendChild(alerte);
+
+    if(c.lectureCorrigee){
+      const lecture=document.createElement("p");
+      lecture.className="warning";
+      lecture.textContent="Référence corrigée par OCR — à contrôler";
+      fiche.appendChild(lecture);
+    }
+
+    const details=document.createElement("details");
+    const summary=document.createElement("summary");
+    summary.textContent="Voir les preuves OCR";
+    details.appendChild(summary);
+
+    for(const preuve of c.preuves){
+      const pre=document.createElement("pre");
+      pre.textContent=preuve;
+      details.appendChild(pre);
+    }
+
+    fiche.appendChild(details);
+    liste.appendChild(fiche);
   }
 }
 
-// Attend que la vidéo ait changé d'image
-function attendreImageVideo() {
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error("Délai dépassé pendant la lecture de la vidéo."));
-    }, 10000);
+// Attend le changement d'image de la vidéo
+function attendreImageVideo(){
+  return new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>{
+      reject(new Error("Délai dépassé pendant la lecture vidéo."));
+    },10000);
 
-    const termine = () => {
+    video.addEventListener("seeked",()=>{
       clearTimeout(timeout);
       resolve();
-    };
+    },{once:true});
 
-    video.addEventListener("seeked", termine, { once: true });
-    video.addEventListener("error", () => {
+    video.addEventListener("error",()=>{
       clearTimeout(timeout);
       reject(new Error("Impossible de lire cette vidéo."));
-    }, { once: true });
+    },{once:true});
   });
 }
 
-// Analyse toute la vidéo
-async function analyserVideo() {
-  const fichier = videoFile.files[0];
-
-  if (!fichier) {
-    statut.textContent = "Importe d'abord une vidéo.";
+// Analyse vidéo
+async function analyserVideo(){
+  if(!videoFile.files[0]){
+    statut.textContent="Importe d'abord une vidéo.";
     return;
   }
 
-  analyser.disabled = true;
+  analyser.disabled=true;
   colis.clear();
-  texteComplet = "";
+  texteComplet="";
   afficherColis();
-  texteOCR.textContent = "";
-  statut.textContent = "Préparation de l'analyse...";
+  texteOCR.textContent="";
 
-  try {
-    if (!video.duration || !Number.isFinite(video.duration)) {
-      await new Promise((resolve, reject) => {
-        video.addEventListener("loadedmetadata", resolve, { once: true });
-        video.addEventListener("error", reject, { once: true });
+  try{
+    if(!video.duration||!Number.isFinite(video.duration)){
+      await new Promise((resolve,reject)=>{
+        video.addEventListener("loadedmetadata",resolve,{once:true});
+        video.addEventListener("error",reject,{once:true});
       });
     }
 
-    if (!worker) {
-      worker = await Tesseract.createWorker("eng");
+    if(!worker){
+      worker=await Tesseract.createWorker("eng");
     }
 
-    const canvas = document.createElement("canvas");
-    const contexte = canvas.getContext("2d");
+    const canvas=document.createElement("canvas");
+    const contexte=canvas.getContext("2d");
 
-    const largeur = video.videoWidth;
-    const hauteur = video.videoHeight;
+    canvas.width=video.videoWidth;
+    canvas.height=video.videoHeight;
 
-    if (!largeur || !hauteur) {
+    if(!canvas.width||!canvas.height){
       throw new Error("La vidéo ne fournit pas d'image lisible.");
     }
 
-    canvas.width = largeur;
-    canvas.height = hauteur;
+    const intervalle=0.75;
+    const total=Math.ceil(video.duration/intervalle);
 
-    const duree = video.duration;
-    const intervalle = 0.75;
-    const total = Math.ceil(duree / intervalle);
+    for(let i=0;i<total;i++){
+      const temps=Math.min(i*intervalle,Math.max(0,video.duration-0.1));
 
-    for (let i = 0; i < total; i++) {
-      const temps = Math.min(
-        i * intervalle,
-        Math.max(0, duree - 0.1)
-      );
-
-      video.currentTime = temps;
+      video.currentTime=temps;
       await attendreImageVideo();
 
-      contexte.drawImage(video, 0, 0, largeur, hauteur);
+      contexte.drawImage(video,0,0,canvas.width,canvas.height);
 
-      const resultat = await worker.recognize(canvas);
-      const texte = resultat.data.text || "";
+      const resultat=await worker.recognize(canvas);
+      const texte=resultat.data.text||"";
 
-      texteComplet += "\n" + texte;
+      texteComplet+="\n--- Image "+(i+1)+" ---\n"+texte;
 
-      const trouves = extraireNumeros(texte);
+      const references=extraireNumeros(texte);
 
-      for (const element of trouves) {
-        if (!colis.has(element.suffixe)) {
-          colis.set(element.suffixe, {
-            reference: element.reference,
-            occurrences: 1
-          });
-        } else {
-          colis.get(element.suffixe).occurrences++;
-        }
+      for(const reference of references){
+        enregistrerFiche(reference,texte);
       }
 
       afficherColis();
-      texteOCR.textContent = texteComplet;
+      texteOCR.textContent=texteComplet;
 
-      statut.textContent =
-        "Analyse : " + (i + 1) + " / " + total + " images\n" +
-        colis.size + " colis uniques détectés.";
+      statut.textContent=
+        "Analyse : "+(i+1)+" / "+total+" images\n"+
+        colis.size+" colis uniques détectés.";
 
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await new Promise(resolve=>setTimeout(resolve,0));
     }
 
-    statut.textContent =
-      "Analyse terminée.\n" +
-      colis.size + " colis uniques détectés.";
+    statut.textContent=
+      "Analyse terminée.\n"+
+      colis.size+" colis uniques détectés.";
 
     afficherColis();
-    texteOCR.textContent = texteComplet;
+    texteOCR.textContent=texteComplet;
 
-  } catch (erreur) {
-    statut.textContent = "Erreur : " + erreur.message;
-  } finally {
-    analyser.disabled = false;
+  }catch(erreur){
+    statut.textContent="Erreur : "+erreur.message;
+  }finally{
+    analyser.disabled=false;
   }
 }
 
-analyser.addEventListener("click", analyserVideo);
+analyser.addEventListener("click",analyserVideo);
 </script>
 
 </body>

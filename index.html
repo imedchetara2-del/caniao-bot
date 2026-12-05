@@ -85,12 +85,16 @@ function charger(){
 
   colis=fichesInitiales.map(base=>{
     const precedent=ancien.find(c=>(c.reference||c.numero)===base.reference);
-    return precedent?{...base,...precedent,reference:base.reference}:{...base};
+    return precedent
+      ? {...base,...precedent,reference:base.reference}
+      : {...base};
   });
 
   ancien.forEach(c=>{
     const ref=c.reference||c.numero;
-    if(ref&&!colis.some(x=>x.reference===ref))colis.push({...c,reference:ref});
+    if(ref&&!colis.some(x=>x.reference===ref)){
+      colis.push({...c,reference:ref});
+    }
   });
 
   sauvegarder();
@@ -106,7 +110,6 @@ function echapper(s){
   }[c]));
 }
 
-/* FICHE PRINCIPALE ACTUALISÉE */
 function afficherColis(){
   const liste=document.getElementById("liste");
   const select=document.getElementById("choixColis");
@@ -148,53 +151,72 @@ function afficherColis(){
     colis.length+" colis enregistrés";
 }
 
-/* LECTURE DES COORDONNÉES */
+/* LECTEUR GPS CORRIGÉ */
 function lireGPS(){
-  const texte=document.getElementById("gpsSaisi").value.trim();
+  const champ=document.getElementById("gpsSaisi");
   const resultat=document.getElementById("resultatGPS");
 
-  let lat=null,lon=null;
+  const texte=champ.value
+    .normalize("NFKC")
+    .replace(/[\u00A0\u202F]/g," ")
+    .replace(/[−–]/g,"-")
+    .replace(/\s+/g," ")
+    .trim();
 
-  // Format complet : 51,18867° N, 3,14411° E
-  const cardinal=texte.match(
-    /^\s*([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([NS])\s*[,;]\s*([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([EW])\s*$/i
+  const latitude=texte.match(
+    /([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([NS])/i
   );
 
-  if(cardinal){
-    lat=Number(cardinal[1]+"."+cardinal[2]);
-    lon=Number(cardinal[4]+"."+cardinal[5]);
+  const longitude=texte.match(
+    /([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([EW])/i
+  );
 
-    if(cardinal[3].toUpperCase()==="S")lat=-Math.abs(lat);
-    if(cardinal[3].toUpperCase()==="N")lat=Math.abs(lat);
-    if(cardinal[7].toUpperCase()==="W")lon=-Math.abs(lon);
-    if(cardinal[7].toUpperCase()==="E")lon=Math.abs(lon);
-  }else{
-    // Format standard : 51.18867, 3.14411
-    const simple=texte.match(
-      /^\s*([+-]?\d{1,3}(?:[.,]\d+)?)\s*[,;]\s*([+-]?\d{1,3}(?:[.,]\d+)?)\s*$/
-    );
-
-    if(simple){
-      lat=Number(simple[1].replace(",","."));
-      lon=Number(simple[2].replace(",","."));
-    }
+  if(!latitude || !longitude ||
+     latitude.index>=longitude.index){
+    coordonneesLues=null;
+    resultat.innerHTML='<span class="bad">Coordonnées non reconnues. Vérifie le format.</span>';
+    return;
   }
+
+  const avant=texte.slice(0,latitude.index);
+  const milieu=texte.slice(
+    latitude.index+latitude[0].length,
+    longitude.index
+  );
+  const apres=texte.slice(
+    longitude.index+longitude[0].length
+  );
+
+  if(avant.trim() || apres.trim() || !/^[\s,;]+$/.test(milieu)){
+    coordonneesLues=null;
+    resultat.innerHTML='<span class="bad">Format GPS incorrect.</span>';
+    return;
+  }
+
+  let lat=Number(latitude[1]+"."+latitude[2]);
+  let lon=Number(longitude[1]+"."+longitude[2]);
+
+  if(latitude[3].toUpperCase()==="S") lat=-Math.abs(lat);
+  else lat=Math.abs(lat);
+
+  if(longitude[3].toUpperCase()==="W") lon=-Math.abs(lon);
+  else lon=Math.abs(lon);
 
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||
      Math.abs(lat)>90||Math.abs(lon)>180){
     coordonneesLues=null;
-    resultat.innerHTML='<span class="bad">Coordonnées non reconnues.</span>';
+    resultat.innerHTML='<span class="bad">Coordonnées GPS invalides.</span>';
     return;
   }
 
   coordonneesLues={latitude:lat,longitude:lon};
 
   resultat.innerHTML=
-    '<span class="good">Coordonnées reconnues : '+
+    '<span class="good">GPS reconnu : '+
     lat.toFixed(5)+", "+lon.toFixed(5)+'</span>';
 }
 
-/* CONFIRMATION ET MISE À JOUR DE LA FICHE */
+/* ENREGISTREMENT GPS */
 function confirmerGPS(){
   const index=Number(document.getElementById("choixColis").value);
   const c=colis[index];
@@ -219,22 +241,22 @@ function confirmerGPS(){
   c.dateGPS=new Date().toISOString();
 
   sauvegarder();
-
-  // Actualise réellement toutes les fiches affichées
   afficherColis();
 
-  // Reste sur le colis sélectionné
   document.getElementById("choixColis").value=String(index);
 
   document.getElementById("resultatGPS").innerHTML=
-    '<span class="good">GPS confirmé pour '+echapper(c.reference)+'</span>';
+    '<span class="good">GPS confirmé pour '+
+    echapper(c.reference)+'</span>';
 
-  alert("GPS confirmé ! La fiche principale a été actualisée.");
+  alert("GPS enregistré et fiche actualisée !");
 }
 
 function ajouterColis(){
-  const ref=document.getElementById("nouvelleReference").value.trim().toUpperCase();
-  const adresse=document.getElementById("nouvelleAdresse").value.trim();
+  const ref=document.getElementById("nouvelleReference")
+    .value.trim().toUpperCase();
+  const adresse=document.getElementById("nouvelleAdresse")
+    .value.trim();
 
   if(!/^ZB[A-Z0-9]{16}$/.test(ref)){
     alert("Référence invalide.");
@@ -251,7 +273,12 @@ function ajouterColis(){
     return;
   }
 
-  colis.push({reference:ref,adresse,statut:"À vérifier"});
+  colis.push({
+    reference:ref,
+    adresse:adresse,
+    statut:"À vérifier"
+  });
+
   sauvegarder();
   afficherColis();
 
@@ -260,7 +287,11 @@ function ajouterColis(){
 }
 
 function exporter(){
-  const blob=new Blob([JSON.stringify(colis,null,2)],{type:"application/json"});
+  const blob=new Blob(
+    [JSON.stringify(colis,null,2)],
+    {type:"application/json"}
+  );
+
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
   a.href=url;

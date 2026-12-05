@@ -20,10 +20,9 @@ button{background:#55d6a5;color:#10251e;font-weight:bold}
 .warning{color:#ffd17c}
 .bad{color:#ff8585}
 .small{font-size:13px;color:#c5d0df}
+video{width:100%;background:#000;border-radius:10px}
 progress{width:100%;height:18px}
-video{width:100%;border-radius:10px;margin-top:8px;background:#000}
-textarea{width:100%;min-height:100px;padding:10px;border-radius:8px}
-details{margin-top:8px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -33,16 +32,16 @@ details{margin-top:8px}
 
 <div class="panel">
 <h2>1. Analyse vidéo LDS EPOD</h2>
-<p class="small">Importe l'enregistrement de ton écran pendant que tu fais défiler les colis dans LDS EPOD.</p>
+<p class="small">Enregistre ton écran pendant le défilement des colis dans LDS EPOD, puis importe la vidéo ici.</p>
 <input type="file" id="videoFichier" accept="video/*">
 <video id="video" controls playsinline></video>
-<button onclick="analyserVideo()">Analyser la vidéo</button>
+<button onclick="analyserVideo()">LANCER L'ANALYSE VIDÉO</button>
 <progress id="progression" value="0" max="100"></progress>
-<div id="etatOCR" class="small">En attente d'une vidéo.</div>
-<div id="resultatOCR" class="small"></div>
+<div id="etatOCR" class="small">En attente de vidéo.</div>
+<div id="resultatOCR"></div>
 <details>
-<summary>Voir le texte OCR récupéré</summary>
-<pre id="texteOCR" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+<summary>Texte OCR récupéré</summary>
+<pre id="texteOCR"></pre>
 </details>
 </div>
 
@@ -53,14 +52,13 @@ details{margin-top:8px}
 </div>
 
 <div class="panel">
-<h2>3. Enregistrer une position GPS</h2>
+<h2>3. Corriger une position GPS</h2>
 <label>Choisir le colis</label>
 <select id="choixColis"></select>
-<label>Coordonnées Apple Plans</label>
 <input id="gpsSaisi" placeholder="51,18867° N, 3,14411° E">
-<button onclick="lireGPS()">Lire le GPS</button>
+<button onclick="lireGPS()">LIRE LE GPS</button>
 <div id="resultatGPS" class="small"></div>
-<button onclick="confirmerGPS()">Confirmer et enregistrer</button>
+<button onclick="confirmerGPS()">CONFIRMER LE GPS</button>
 </div>
 
 <div class="panel">
@@ -73,7 +71,7 @@ details{margin-top:8px}
 <div class="panel">
 <h2>5. Sauvegarde</h2>
 <button class="secondary" onclick="exporter()">Exporter mes colis</button>
-<button class="secondary" onclick="exporterTexteOCR()">Exporter le texte OCR</button>
+<button class="secondary" onclick="exporterOCR()">Exporter le texte OCR</button>
 </div>
 
 <script>
@@ -97,389 +95,320 @@ const fichesInitiales=[
 
 let colis=[];
 let coordonneesLues=null;
-let texteOCRTotal="";
+let texteOCRTotal=localStorage.getItem(CLE_OCR)||"";
 let analyseEnCours=false;
 
 function charger(){
-  let ancien=[];
-  try{
-    ancien=JSON.parse(localStorage.getItem(CLE)||"[]");
-    if(!Array.isArray(ancien))ancien=[];
-  }catch(e){ancien=[];}
+ let ancien=[];
+ try{
+  ancien=JSON.parse(localStorage.getItem(CLE)||"[]");
+  if(!Array.isArray(ancien))ancien=[];
+ }catch(e){ancien=[];}
 
-  colis=fichesInitiales.map(base=>{
-    const precedent=ancien.find(c=>(c.reference||c.numero)===base.reference);
-    return precedent?{...base,...precedent,reference:base.reference}:{...base};
-  });
+ colis=fichesInitiales.map(base=>{
+  const precedent=ancien.find(c=>(c.reference||c.numero)===base.reference);
+  return precedent?{...base,...precedent,reference:base.reference}:{...base};
+ });
 
-  ancien.forEach(c=>{
-    const ref=c.reference||c.numero;
-    if(ref&&!colis.some(x=>x.reference===ref))colis.push({...c,reference:ref});
-  });
-
-  texteOCRTotal=localStorage.getItem(CLE_OCR)||"";
-  sauvegarder();
+ ancien.forEach(c=>{
+  const ref=c.reference||c.numero;
+  if(ref&&!colis.some(x=>x.reference===ref))colis.push({...c,reference:ref});
+ });
+ sauvegarder();
 }
 
 function sauvegarder(){
-  localStorage.setItem(CLE,JSON.stringify(colis));
+ localStorage.setItem(CLE,JSON.stringify(colis));
 }
 
 function echapper(s){
-  return String(s??"").replace(/[&<>"']/g,c=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-  }[c]));
+ return String(s??"").replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
 }
 
 function afficherColis(){
-  const liste=document.getElementById("liste");
-  const select=document.getElementById("choixColis");
-  const ancienneSelection=select.value;
+ const liste=document.getElementById("liste");
+ const select=document.getElementById("choixColis");
+ const ancien=select.value;
+ liste.innerHTML="";
+ select.innerHTML="";
 
-  liste.innerHTML="";
-  select.innerHTML="";
+ colis.forEach((c,i)=>{
+  const option=document.createElement("option");
+  option.value=i;
+  option.textContent=c.reference;
+  select.appendChild(option);
 
-  colis.forEach((c,i)=>{
-    const option=document.createElement("option");
-    option.value=i;
-    option.textContent=c.reference;
-    select.appendChild(option);
+  const gps=c.gpsConfirme
+   ?'<span class="good">GPS confirmé ✓</span>'
+   :'<span class="warning">GPS à vérifier</span>';
 
-    const gpsHTML=c.gpsConfirme
-      ? '<span class="good">GPS confirmé ✓</span>'
-      : '<span class="warning">GPS à vérifier</span>';
+  const ocr=c.ocrTrouve
+   ?'<span class="good">Référence retrouvée ✓</span> ('+(c.occurrencesOCR||0)+' lecture(s))'
+   :'<span class="warning">Référence non retrouvée</span>';
 
-    const ocrHTML=c.ocrTrouve
-      ? '<span class="good">Référence retrouvée dans la vidéo ✓</span> ('+(c.occurrencesOCR||0)+' lecture(s))'
-      : '<span class="warning">Référence non retrouvée dans la vidéo</span>';
+  const div=document.createElement("div");
+  div.className="card";
+  div.innerHTML=`
+   <b>${echapper(c.reference)}</b><br>
+   ${echapper(c.nom||"Nom à récupérer")}<br>
+   ${echapper(c.adresse||"Adresse à récupérer")}<br>
+   <span class="small">${echapper(c.telephone||"")}</span><br><br>
+   Adresse : <span class="warning">${echapper(c.statut||"À vérifier")}</span><br>
+   GPS : ${gps}<br>
+   OCR : ${ocr}
+   ${c.gps?`<p class="small">Latitude : ${c.gps.latitude}<br>Longitude : ${c.gps.longitude}</p>`:""}
+   ${c.proposition?`<p class="small">Proposition LDS : ${echapper(c.proposition)}</p>`:""}
+   ${c.dernierTexteOCR?`<details><summary>Preuve OCR</summary><pre>${echapper(c.dernierTexteOCR)}</pre></details>`:""}
+  `;
+  liste.appendChild(div);
+ });
 
-    const div=document.createElement("div");
-    div.className="card";
-    div.innerHTML=`
-      <b>${echapper(c.reference)}</b><br>
-      ${echapper(c.nom||"Nom à récupérer")}<br>
-      ${echapper(c.adresse||"Adresse à récupérer")}<br>
-      <span class="small">${echapper(c.telephone||"")}</span><br><br>
-      Adresse : <span class="warning">${echapper(c.statut||"À vérifier")}</span><br>
-      GPS : ${gpsHTML}<br>
-      OCR : ${ocrHTML}
-      ${c.gps?`<p class="small">Latitude : ${c.gps.latitude}<br>Longitude : ${c.gps.longitude}</p>`:""}
-      ${c.proposition?`<p class="small">Proposition LDS : ${echapper(c.proposition)}</p>`:""}
-      ${c.dernierTexteOCR?`<details><summary>Dernière preuve OCR</summary><pre style="white-space:pre-wrap">${echapper(c.dernierTexteOCR)}</pre></details>`:""}
-    `;
-    liste.appendChild(div);
-  });
-
-  if(ancienneSelection!=="" && colis[Number(ancienneSelection)]){
-    select.value=ancienneSelection;
-  }
-
-  document.getElementById("compteur").textContent=colis.length+" colis enregistrés";
+ if(ancien!==""&&colis[Number(ancien)])select.value=ancien;
+ document.getElementById("compteur").textContent=colis.length+" colis enregistrés";
 }
 
-/* IMPORT VIDEO */
 document.getElementById("videoFichier").addEventListener("change",function(){
-  const fichier=this.files[0];
-  if(!fichier)return;
-  const video=document.getElementById("video");
-  video.src=URL.createObjectURL(fichier);
-  video.load();
-  document.getElementById("etatOCR").textContent="Vidéo chargée. Tu peux lancer l'analyse.";
+ const fichier=this.files[0];
+ if(!fichier)return;
+ const video=document.getElementById("video");
+ video.src=URL.createObjectURL(fichier);
+ video.load();
+ document.getElementById("etatOCR").textContent="Vidéo chargée. Prête à analyser.";
 });
 
-/* NORMALISATION DES RÉFÉRENCES OCR */
-function normaliserTexteReference(texte){
-  return texte.toUpperCase()
-    .replace(/[.\s\-_:]/g,"")
-    .replace(/7B/g,"ZB");
+function normaliserReference(t){
+ return t.toUpperCase()
+  .replace(/[\s.\-_:]/g,"")
+  .replace(/7B/g,"ZB")
+  .replace(/O(?=[0-9])/g,"0");
 }
 
-function referencesDansTexte(texte){
-  const normalise=normaliserTexteReference(texte);
-  const trouves=new Set();
-  const regex=/ZB[A-Z0-9]{16}/g;
-  let m;
-
-  while((m=regex.exec(normalise))!==null){
-    const ref=m[0];
-    if(colis.some(c=>c.reference===ref)){
-      trouves.add(ref);
-    }
-  }
-
-  return [...trouves];
+function trouverReferences(texte){
+ const t=normaliserReference(texte);
+ const refs=new Set();
+ const regex=/ZB[A-Z0-9]{16}/g;
+ let m;
+ while((m=regex.exec(t))!==null){
+  if(colis.some(c=>c.reference===m[0]))refs.add(m[0]);
+ }
+ return [...refs];
 }
 
-/* ATTENDRE LE DÉPLACEMENT DANS LA VIDÉO */
 function attendreSeek(video){
-  return new Promise((resolve,reject)=>{
-    const fin=()=>resolve();
-    const erreur=()=>reject(new Error("Impossible de lire cette image vidéo."));
-    video.addEventListener("seeked",fin,{once:true});
-    video.addEventListener("error",erreur,{once:true});
-  });
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(new Error("Délai de lecture dépassé")),10000);
+  video.addEventListener("seeked",()=>{
+   clearTimeout(timer);
+   resolve();
+  },{once:true});
+ });
 }
 
-/* ANALYSE VIDÉO OCR */
+/* ANCIENNE MÉTHODE : CAPTURE CANVAS TOUTES LES 0,75 SECONDES */
 async function analyserVideo(){
-  if(analyseEnCours)return;
+ if(analyseEnCours)return;
 
-  const video=document.getElementById("video");
-  const etat=document.getElementById("etatOCR");
-  const resultat=document.getElementById("resultatOCR");
-  const barre=document.getElementById("progression");
+ const video=document.getElementById("video");
+ const etat=document.getElementById("etatOCR");
+ const progression=document.getElementById("progression");
+ const resultat=document.getElementById("resultatOCR");
 
-  if(!video.src){
-    alert("Choisis d'abord une vidéo.");
-    return;
-  }
+ if(!video.src){
+  alert("Choisis d'abord ta vidéo.");
+  return;
+ }
 
-  if(!window.Tesseract){
-    alert("Le moteur OCR n'a pas chargé. Vérifie ta connexion Internet puis recharge la page.");
-    return;
-  }
+ if(!window.Tesseract){
+  alert("Tesseract n'a pas chargé. Vérifie Internet et recharge la page.");
+  return;
+ }
 
-  await new Promise(resolve=>{
-    if(video.readyState>=1)resolve();
-    else video.addEventListener("loadedmetadata",resolve,{once:true});
-  });
+ if(video.readyState<1){
+  await new Promise(resolve=>video.addEventListener("loadedmetadata",resolve,{once:true}));
+ }
 
-  if(!Number.isFinite(video.duration)||video.duration<=0){
-    alert("La durée de la vidéo n'est pas lisible.");
-    return;
-  }
+ if(!Number.isFinite(video.duration)||video.duration<=0){
+  alert("Vidéo illisible.");
+  return;
+ }
 
-  analyseEnCours=true;
-  texteOCRTotal="";
-  const trouves=new Set();
-  const occurrences={};
-  const intervalle=1.5;
-  const nombre=Math.ceil(video.duration/intervalle);
-  let worker=null;
+ analyseEnCours=true;
+ texteOCRTotal="";
+ const occurrences={};
+ const intervalle=0.75;
+ const total=Math.ceil(video.duration/intervalle);
+ let worker=null;
 
-  try{
-    etat.textContent="Démarrage du moteur OCR...";
-    worker=await Tesseract.createWorker("fra+eng",1,{
-      logger:message=>{
-        if(message.status==="recognizing text"){
-          etat.textContent="Lecture OCR en cours...";
-        }
-      }
-    });
+ try{
+  etat.textContent="Démarrage OCR...";
+  resultat.textContent="";
+  progression.value=0;
 
-    const canvas=document.createElement("canvas");
-    const contexte=canvas.getContext("2d");
+  worker=await Tesseract.createWorker("eng");
 
-    canvas.width=1280;
-    canvas.height=720;
+  const canvas=document.createElement("canvas");
+  const ctx=canvas.getContext("2d");
+  const largeurMax=1600;
 
-    for(let i=0;i<nombre;i++){
-      const temps=Math.min(i*intervalle,Math.max(0,video.duration-0.1));
+  const ratio=Math.min(1,largeurMax/video.videoWidth);
+  canvas.width=Math.round(video.videoWidth*ratio);
+  canvas.height=Math.round(video.videoHeight*ratio);
 
-      video.currentTime=temps;
-      await attendreSeek(video);
+  for(let i=0;i<total;i++){
+   const temps=Math.min(i*intervalle,Math.max(0,video.duration-0.05));
+   video.currentTime=temps;
+   await attendreSeek(video);
 
-      const ratio=Math.min(canvas.width/video.videoWidth,canvas.height/video.videoHeight);
-      const largeur=Math.round(video.videoWidth*ratio);
-      const hauteur=Math.round(video.videoHeight*ratio);
+   ctx.drawImage(video,0,0,canvas.width,canvas.height);
 
-      contexte.fillStyle="#ffffff";
-      contexte.fillRect(0,0,canvas.width,canvas.height);
-      contexte.drawImage(video,
-        (canvas.width-largeur)/2,
-        (canvas.height-hauteur)/2,
-        largeur,hauteur
-      );
+   const resultatImage=await worker.recognize(canvas);
+   const texte=resultatImage.data.text||"";
 
-      const resultatOCR=await worker.recognize(canvas);
-      const texte=resultatOCR.data.text||"";
+   texteOCRTotal+="\n\n--- Image "+(i+1)+" / "+total+" ---\n"+texte;
 
-      texteOCRTotal+="\n\n--- Image "+(i+1)+" / "+nombre+" ("+temps.toFixed(1)+" s) ---\n"+texte;
+   const refs=trouverReferences(texte);
 
-      const refs=referencesDansTexte(texte);
-
-      refs.forEach(ref=>{
-        trouves.add(ref);
-        occurrences[ref]=(occurrences[ref]||0)+1;
-
-        const fiche=colis.find(c=>c.reference===ref);
-        if(fiche){
-          fiche.ocrTrouve=true;
-          fiche.occurrencesOCR=occurrences[ref];
-          fiche.dernierTexteOCR=texte.slice(0,2500);
-        }
-      });
-
-      barre.value=Math.round(((i+1)/nombre)*100);
-      etat.textContent="Analyse de l'image "+(i+1)+" sur "+nombre+" — "+trouves.size+" référence(s) retrouvée(s)";
-
-      if(i%5===0){
-        sauvegarder();
-        afficherColis();
-      }
+   refs.forEach(ref=>{
+    occurrences[ref]=(occurrences[ref]||0)+1;
+    const fiche=colis.find(c=>c.reference===ref);
+    if(fiche){
+     fiche.ocrTrouve=true;
+     fiche.occurrencesOCR=occurrences[ref];
+     fiche.dernierTexteOCR=texte.slice(0,3000);
     }
+   });
 
+   progression.value=Math.round((i+1)/total*100);
+   etat.textContent="Image "+(i+1)+"/"+total+" — "+Object.keys(occurrences).length+" références trouvées";
+
+   if(i%5===0){
     sauvegarder();
-    localStorage.setItem(CLE_OCR,texteOCRTotal);
-    document.getElementById("texteOCR").textContent=texteOCRTotal;
     afficherColis();
-
-    resultat.innerHTML=
-      '<span class="good">Analyse terminée.</span><br>'+
-      trouves.size+" références retrouvées sur "+colis.length+
-      " colis enregistrés.";
-
-    etat.textContent="Analyse terminée.";
-  }catch(erreur){
-    console.error(erreur);
-    etat.innerHTML='<span class="bad">Erreur pendant l’analyse : '+echapper(erreur.message)+'</span>';
-  }finally{
-    if(worker){
-      try{await worker.terminate();}catch(e){}
-    }
-    analyseEnCours=false;
+   }
   }
+
+  sauvegarder();
+  localStorage.setItem(CLE_OCR,texteOCRTotal);
+  document.getElementById("texteOCR").textContent=texteOCRTotal;
+  afficherColis();
+
+  const nb=Object.keys(occurrences).length;
+  resultat.innerHTML='<span class="good">Analyse terminée : '+nb+' références retrouvées sur '+colis.length+'.</span>';
+  etat.textContent="Analyse terminée.";
+ }catch(e){
+  console.error(e);
+  etat.innerHTML='<span class="bad">Erreur OCR : '+echapper(e.message)+'</span>';
+ }finally{
+  if(worker){
+   try{await worker.terminate();}catch(e){}
+  }
+  analyseEnCours=false;
+ }
 }
 
-/* LECTEUR GPS CORRIGÉ */
+/* GPS : FORMAT AVEC VIRGULES ET POINTS CARDINAUX */
 function lireGPS(){
-  const champ=document.getElementById("gpsSaisi");
-  const resultat=document.getElementById("resultatGPS");
+ const texte=document.getElementById("gpsSaisi").value
+  .normalize("NFKC")
+  .replace(/[\u00A0\u202F]/g," ")
+  .replace(/[−–]/g,"-")
+  .replace(/\s+/g," ")
+  .trim();
 
-  const texte=champ.value
-    .normalize("NFKC")
-    .replace(/[\u00A0\u202F]/g," ")
-    .replace(/[−–]/g,"-")
-    .replace(/\s+/g," ")
-    .trim();
+ const resultat=document.getElementById("resultatGPS");
 
-  const latitude=texte.match(
-    /([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([NS])/i
-  );
+ const latM=texte.match(/([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([NS])/i);
+ const lonM=texte.match(/([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([EW])/i);
 
-  const longitude=texte.match(
-    /([+-]?\d{1,3})\s*[,\.]\s*(\d+)\s*°?\s*([EW])/i
-  );
+ if(!latM||!lonM||latM.index>=lonM.index){
+  coordonneesLues=null;
+  resultat.innerHTML='<span class="bad">Coordonnées non reconnues.</span>';
+  return;
+ }
 
-  if(!latitude||!longitude||latitude.index>=longitude.index){
-    coordonneesLues=null;
-    resultat.innerHTML='<span class="bad">Coordonnées non reconnues.</span>';
-    return;
-  }
+ const avant=texte.slice(0,latM.index);
+ const entre=texte.slice(latM.index+latM[0].length,lonM.index);
+ const apres=texte.slice(lonM.index+lonM[0].length);
 
-  const avant=texte.slice(0,latitude.index);
-  const milieu=texte.slice(latitude.index+latitude[0].length,longitude.index);
-  const apres=texte.slice(longitude.index+longitude[0].length);
+ if(avant.trim()||apres.trim()||!/^[\s,;]+$/.test(entre)){
+  coordonneesLues=null;
+  resultat.innerHTML='<span class="bad">Format GPS incorrect.</span>';
+  return;
+ }
 
-  if(avant.trim()||apres.trim()||!/^[\s,;]+$/.test(milieu)){
-    coordonneesLues=null;
-    resultat.innerHTML='<span class="bad">Format GPS incorrect.</span>';
-    return;
-  }
+ let lat=Number(latM[1]+"."+latM[2]);
+ let lon=Number(lonM[1]+"."+lonM[2]);
 
-  let lat=Number(latitude[1]+"."+latitude[2]);
-  let lon=Number(longitude[1]+"."+longitude[2]);
+ lat=latM[3].toUpperCase()==="S"?-Math.abs(lat):Math.abs(lat);
+ lon=lonM[3].toUpperCase()==="W"?-Math.abs(lon):Math.abs(lon);
 
-  if(latitude[3].toUpperCase()==="S")lat=-Math.abs(lat);
-  else lat=Math.abs(lat);
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){
+  coordonneesLues=null;
+  resultat.innerHTML='<span class="bad">GPS invalide.</span>';
+  return;
+ }
 
-  if(longitude[3].toUpperCase()==="W")lon=-Math.abs(lon);
-  else lon=Math.abs(lon);
-
-  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){
-    coordonneesLues=null;
-    resultat.innerHTML='<span class="bad">Coordonnées GPS invalides.</span>';
-    return;
-  }
-
-  coordonneesLues={latitude:lat,longitude:lon};
-
-  resultat.innerHTML='<span class="good">GPS reconnu : '+lat.toFixed(5)+", "+lon.toFixed(5)+'</span>';
+ coordonneesLues={latitude:lat,longitude:lon};
+ resultat.innerHTML='<span class="good">GPS reconnu : '+lat.toFixed(5)+", "+lon.toFixed(5)+'</span>';
 }
 
-/* CONFIRMATION GPS */
 function confirmerGPS(){
-  const index=Number(document.getElementById("choixColis").value);
-  const c=colis[index];
+ const index=Number(document.getElementById("choixColis").value);
+ const c=colis[index];
 
-  if(!c){
-    alert("Sélectionne un colis.");
-    return;
-  }
+ if(!c){alert("Choisis un colis.");return;}
+ if(!coordonneesLues){alert("Lis d'abord le GPS.");return;}
 
-  if(!coordonneesLues){
-    alert("Lis d'abord les coordonnées GPS.");
-    return;
-  }
+ c.gps={...coordonneesLues};
+ c.gpsConfirme=true;
+ c.statutGPS="GPS confirmé";
+ c.dateGPS=new Date().toISOString();
 
-  c.gps={
-    latitude:coordonneesLues.latitude,
-    longitude:coordonneesLues.longitude
-  };
+ sauvegarder();
+ afficherColis();
+ document.getElementById("choixColis").value=String(index);
 
-  c.gpsConfirme=true;
-  c.statutGPS="GPS confirmé";
-  c.dateGPS=new Date().toISOString();
+ document.getElementById("resultatGPS").innerHTML=
+  '<span class="good">GPS confirmé pour '+echapper(c.reference)+'</span>';
 
-  sauvegarder();
-  afficherColis();
-  document.getElementById("choixColis").value=String(index);
-
-  document.getElementById("resultatGPS").innerHTML=
-    '<span class="good">GPS confirmé pour '+echapper(c.reference)+'</span>';
-
-  alert("GPS enregistré et fiche actualisée !");
+ alert("GPS enregistré !");
 }
 
-/* AJOUT COLIS */
 function ajouterColis(){
-  const ref=document.getElementById("nouvelleReference").value.trim().toUpperCase();
-  const adresse=document.getElementById("nouvelleAdresse").value.trim();
+ const ref=document.getElementById("nouvelleReference").value.trim().toUpperCase();
+ const adresse=document.getElementById("nouvelleAdresse").value.trim();
 
-  if(!/^ZB[A-Z0-9]{16}$/.test(ref)){
-    alert("Référence invalide.");
-    return;
-  }
+ if(!/^ZB[A-Z0-9]{16}$/.test(ref)){alert("Référence invalide.");return;}
+ if(colis.length>=200){alert("Maximum de 200 colis.");return;}
+ if(colis.some(c=>c.reference===ref)){alert("Colis déjà présent.");return;}
 
-  if(colis.length>=200){
-    alert("Maximum de 200 colis.");
-    return;
-  }
+ colis.push({reference:ref,adresse,statut:"À vérifier"});
+ sauvegarder();
+ afficherColis();
 
-  if(colis.some(c=>c.reference===ref)){
-    alert("Colis déjà présent.");
-    return;
-  }
-
-  colis.push({reference:ref,adresse,statut:"À vérifier"});
-  sauvegarder();
-  afficherColis();
-
-  document.getElementById("nouvelleReference").value="";
-  document.getElementById("nouvelleAdresse").value="";
+ document.getElementById("nouvelleReference").value="";
+ document.getElementById("nouvelleAdresse").value="";
 }
 
-/* EXPORTS */
 function telecharger(nom,contenu,type){
-  const blob=new Blob([contenu],{type:type});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");
-  a.href=url;
-  a.download=nom;
-  a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const blob=new Blob([contenu],{type});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;
+ a.download=nom;
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 function exporter(){
-  telecharger("caniao-bot-sauvegarde.json",JSON.stringify(colis,null,2),"application/json");
+ telecharger("caniao-bot-sauvegarde.json",JSON.stringify(colis,null,2),"application/json");
 }
 
-function exporterTexteOCR(){
-  if(!texteOCRTotal){
-    alert("Aucun texte OCR à exporter.");
-    return;
-  }
-  telecharger("caniao-texte-OCR.txt",texteOCRTotal,"text/plain;charset=utf-8");
+function exporterOCR(){
+ if(!texteOCRTotal){alert("Aucun texte OCR.");return;}
+ telecharger("caniao-texte-OCR.txt",texteOCRTotal,"text/plain;charset=utf-8");
 }
 
 charger();
